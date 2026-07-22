@@ -1,0 +1,23 @@
+# Live SOAR test harness credentials/registry pointer — never commit.
+.env
+_fsr.py
+
+# Built connector bundle
+*.tgz
+
+# Python
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+.venv/
+
+.DS_Store
+
+# CI-only shim: underscore symlink so mypy can name the hyphenated package.
+/ansible_automation
+
+# Personal live-test harness (lab-specific hosts/creds; depends on gitignored _fsr.py)
+run_tests.py

@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get version from tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Build connector tarball
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tar --exclude='._*' --exclude='__pycache__' \
+            -czf "connector-ansible-automation-${VERSION}.tgz" ansible-automation/
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Ansible Automation Connector v${{ steps.version.outputs.version }}"
+          body_path: ansible-automation/release_notes.md
+          files: "connector-ansible-automation-${{ steps.version.outputs.version }}.tgz"

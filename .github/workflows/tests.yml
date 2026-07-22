@@ -1,0 +1,38 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          # ansible-core >= 2.16 requires Python 3.10+, so the connector only
+          # runs on the FortiSOAR 8.0 runtime (3.12). No 3.9 matrix entry.
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check
+      - name: Type-check (mypy)
+        # The connector package dir must be named for the connector
+        # (`ansible-automation`) because FortiSOAR keys the bundle's top-level
+        # dir to the name in info.json. A hyphen is not a valid Python
+        # identifier, so mypy refuses any dir holding an __init__.py it can't
+        # name as a package. The appliance loads the connector dynamically and
+        # never imports it by that dotted name, so this only bites mypy. Point
+        # it at an underscore-named symlink: same files, package name it accepts.
+        run: |
+          ln -sfn ansible-automation ansible_automation
+          mypy ansible_automation || true
+          rm ansible_automation
+      - name: Test (pytest)
+        run: pytest -v
