@@ -76,3 +76,38 @@ workers continue to serve the previously imported module until the service is
 restarted. A code change validated on disk will not take effect until
 `systemctl restart uwsgi`. Configuration changes and first-time installs do not
 need this; in-place code iteration does.
+
+## Playbook collection "Sample - Ansible Automation - 1.0.1"
+
+Run with `tests/live/use_cases_e2e.py` against a live FortiSOAR 8.0.1 appliance, connector
+configured with defaults. Only harness-created files under `/var/tmp` and the local host were
+touched; the harness removes them and stops any job it started.
+
+**8 of 10 cases pass. 1 fails on a connector defect (cancel_run). 1 install branch is proven only
+as its failure path (see defect 2).**
+
+| Playbook | Case | Result |
+|---|---|---|
+| Remediate: Preview-Gated File Change | apply ticked | PASS: file written with the marker line; per-host summary changed=1, failed=0 |
+| Remediate: Preview-Gated File Change | preview only | PASS: preview predicted a change; file absent on the box afterwards |
+| Remediate: Preview-Gated File Change | destination folder missing | PASS: preflight failed in the preview, gate stopped the real run, nothing written |
+| Fleet: Ad-hoc Reachability and Module Check | mixed inventory | PASS: flow counts match a direct run_module; TEST-NET host flagged (see defect 3) |
+| Fleet: Ad-hoc Reachability and Module Check | single reachable host | PASS: all-clear summary matches a direct run |
+| Long Job: Async Run With Poll and Cancel | 10 s job | PASS: polled to successful; get_run_status agrees |
+| Long Job: Async Run With Poll and Cancel | 600 s job, poll budget exhausted | FAIL: playbook reports "Cancel NOT confirmed"; job still running on the node (defect 1) |
+| Prepare: Confirm Module Before Run | module present | PASS: flow count equals list_modules |
+| Prepare: Confirm Module Before Run | module missing | PASS: stopped with the not-started summary |
+| Prepare: Confirm Module Before Run | bogus collection | PASS: install step errored and was ignored; module still confirmed (see defect 2) |
+
+Connector defects found while live-testing the collection (not fixed in this release):
+
+1. `cancel_run` does not stop a job started asynchronously. It reads the process id from
+   `<run dir>/pid`, which ansible-runner does not write for these runs, so it returns
+   "no live process" and the ansible-playbook process keeps running until its own pause ends.
+   A working cancel needs the runner's cancel callback (or a marker the runner polls) instead.
+2. `install_collection` cannot install into the default collections path. That path sits under
+   the pip-installed Ansible package, and ansible-galaxy refuses it. Setting Collections Path to a
+   directory outside the package should avoid this; that was not tested.
+3. On a node without an `ssh` client, SSH-reached hosts fail with "Unable to execute ssh command
+   line" and are counted as failed, not unreachable. The fleet playbook flags them either way, but
+   the Unreachable list stays empty. The connector should check for the client in health_check.

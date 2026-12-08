@@ -1,0 +1,513 @@
+# Source of truth for the sample playbook collection shipped with the Ansible Automation
+# connector. Build playbooks/playbooks.json from this file:
+#   fsrpb compile ansible-automation/playbooks/playbooks.yaml -o ansible-automation/playbooks/playbooks.json
+#
+# Every playbook is a use case: it chains several connector operations, makes decisions on
+# what the run returned, and ends with a plain-language summary in the "summary" variable
+# that an analyst can act on. Inline Ansible text is sent to the connector as-is, so it
+# contains no Ansible Jinja: FortiSOAR renders the values from the playbook variables first.
+
+collection: Sample - Ansible Automation - 1.0.1
+description: >-
+  Use-case playbooks for the Ansible Automation connector. They remediate a file behind a
+  preview gate (validate, check-mode preview, decision, real run), check a fleet with an ad-hoc
+  module and report unreachable hosts, run a long job without holding the workflow (async run,
+  poll until terminal, collect artifacts, cancel if it never finishes), and confirm a module is
+  present before a run. The demo targets are files under /var/tmp and the local host only.
+visible: true
+
+playbooks:
+
+  # ---------------------------------------------------------------------------
+  # Remediate with a preview gate
+  # ---------------------------------------------------------------------------
+
+  - name: "Remediate: Preview-Gated File Change"
+    description: "Problem: an analyst wants to push a change to a host, but a blind run can break things. This playbook validates the Ansible text, runs it in check mode first, and stops if the preview shows any failed or unreachable host. Only a clean preview is applied, and only when the analyst ticked Apply. The summary gives ok, changed, failed and unreachable counts per host."
+    tag: "#Ansible Automation"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Remediate: Preview-Gated File Change"
+        requires_record: false
+        inputVariables:
+          - {name: target_name, label: "Target file name (created under /var/tmp/soar-uc-)", formType: text}
+          - {name: content, label: "Line of text to write (no quotes)", formType: text}
+          - {name: apply, label: "Apply the change after a clean preview", formType: checkbox}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          dest_path: "/var/tmp/soar-uc-{{ vars.input.params.target_name | trim }}"
+          dest_parent: "{{ '/var/tmp/soar-uc-' ~ vars.input.params.target_name.rsplit('/', 1)[0] if '/' in vars.input.params.target_name else '/var/tmp' }}"
+          line: "{{ vars.input.params.content | trim }}"
+          apply_requested: "{{ vars.input.params.apply | string | lower in ['true', 'on', 'yes', '1'] }}"
+        next: Validate Playbook
+
+      - name: Validate Playbook
+        type: connector
+        connector: ansible-automation
+        operation: validate_playbook
+        params:
+          source_type: inline
+          playbook: |
+            - name: Remediate demo file
+              hosts: localhost
+              gather_facts: false
+              tasks:
+                - name: Stat the destination folder
+                  ansible.builtin.stat:
+                    path: {{ vars.dest_parent }}
+                  register: dest_folder
+                - name: Refuse when the destination folder is missing
+                  ansible.builtin.fail:
+                    msg: destination folder does not exist
+                  when: not dest_folder.stat.exists
+                - name: Ensure the demo file has the approved line
+                  ansible.builtin.copy:
+                    dest: {{ vars.dest_path }}
+                    content: "{{ vars.line }}\n"
+                    mode: "0644"
+        ignore_errors: true
+        next: Syntax Valid
+
+      - name: Syntax Valid
+        type: decision
+        conditions:
+          - display: syntax check passed
+            when: "{{ vars.steps.Validate_Playbook.data is defined and vars.steps.Validate_Playbook.data is not none and vars.steps.Validate_Playbook.data.valid == true }}"
+            next: Preview Run
+        default: Report Invalid
+
+      - name: Preview Run
+        type: connector
+        connector: ansible-automation
+        operation: run_playbook
+        params:
+          source_type: inline
+          playbook: |
+            - name: Remediate demo file
+              hosts: localhost
+              gather_facts: false
+              tasks:
+                - name: Stat the destination folder
+                  ansible.builtin.stat:
+                    path: {{ vars.dest_parent }}
+                  register: dest_folder
+                - name: Refuse when the destination folder is missing
+                  ansible.builtin.fail:
+                    msg: destination folder does not exist
+                  when: not dest_folder.stat.exists
+                - name: Ensure the demo file has the approved line
+                  ansible.builtin.copy:
+                    dest: {{ vars.dest_path }}
+                    content: "{{ vars.line }}\n"
+                    mode: "0644"
+          inventory: "localhost ansible_connection=local"
+          check_mode: true
+          diff: true
+          wait: true
+          timeout: 120
+        ignore_errors: true
+        next: Preview Clean
+
+      - name: Preview Clean
+        type: decision
+        conditions:
+          - display: preview ran with no failed or unreachable host
+            when: "{{ vars.steps.Preview_Run.data is defined and vars.steps.Preview_Run.data is not none and vars.steps.Preview_Run.data.status == 'successful' and vars.steps.Preview_Run.data.failed == 0 and vars.steps.Preview_Run.data.unreachable == 0 }}"
+            next: Apply Requested
+        default: Report Preview Blocked
+
+      - name: Apply Requested
+        type: decision
+        conditions:
+          - display: analyst asked to apply
+            when: "{{ vars.apply_requested | string | lower == 'true' }}"
+            next: Real Run
+        default: Summarize Preview Only
+
+      - name: Real Run
+        type: connector
+        connector: ansible-automation
+        operation: run_playbook
+        params:
+          source_type: inline
+          playbook: |
+            - name: Remediate demo file
+              hosts: localhost
+              gather_facts: false
+              tasks:
+                - name: Stat the destination folder
+                  ansible.builtin.stat:
+                    path: {{ vars.dest_parent }}
+                  register: dest_folder
+                - name: Refuse when the destination folder is missing
+                  ansible.builtin.fail:
+                    msg: destination folder does not exist
+                  when: not dest_folder.stat.exists
+                - name: Ensure the demo file has the approved line
+                  ansible.builtin.copy:
+                    dest: {{ vars.dest_path }}
+                    content: "{{ vars.line }}\n"
+                    mode: "0644"
+          inventory: "localhost ansible_connection=local"
+          check_mode: false
+          wait: true
+          timeout: 120
+        ignore_errors: true
+        next: Real Run Clean
+
+      - name: Real Run Clean
+        type: decision
+        conditions:
+          - display: applied with no failed or unreachable host
+            when: "{{ vars.steps.Real_Run.data is defined and vars.steps.Real_Run.data is not none and vars.steps.Real_Run.data.status == 'successful' and vars.steps.Real_Run.data.failed == 0 and vars.steps.Real_Run.data.unreachable == 0 }}"
+            next: Summarize Applied
+        default: Report Apply Failed
+
+      - name: Summarize Applied
+        type: set_variable
+        vars:
+          summary: |
+            Applied: {{ vars.dest_path }} was written on the host after a clean preview (preview predicted {{ vars.steps.Preview_Run.data.changed }} change(s), no failures).
+            Per host:
+            {% for h in vars.steps.Real_Run.data.hosts %}
+            - {{ h }}: ok={{ vars.steps.Real_Run.data.hosts[h].ok }}, changed={{ vars.steps.Real_Run.data.hosts[h].changed }}, failed={{ vars.steps.Real_Run.data.hosts[h].failures }}, unreachable={{ vars.steps.Real_Run.data.hosts[h].unreachable }}
+            {% endfor %}
+        next: End
+
+      - name: Summarize Preview Only
+        type: set_variable
+        vars:
+          summary: |
+            Preview only: nothing was changed. {{ vars.dest_path }} would be changed (preview predicted {{ vars.steps.Preview_Run.data.changed }} change(s), no failures). Run the playbook again with Apply ticked to make the change.
+        next: End
+
+      - name: Report Invalid
+        type: set_variable
+        vars:
+          summary: "Not run: the Ansible text failed the syntax check. Nothing was previewed or changed. Syntax check output: {{ vars.steps.Validate_Playbook.data.stderr if vars.steps.Validate_Playbook.data is defined and vars.steps.Validate_Playbook.data is not none else 'the validate call did not return a result' }}"
+        next: End
+
+      - name: Report Preview Blocked
+        type: set_variable
+        vars:
+          summary: |
+            Blocked: the preview did not come back clean, so nothing was applied to {{ vars.dest_path }}.
+            {% if vars.steps.Preview_Run.data is defined and vars.steps.Preview_Run.data is not none %}Preview status {{ vars.steps.Preview_Run.data.status }}: failed={{ vars.steps.Preview_Run.data.failed }}, unreachable={{ vars.steps.Preview_Run.data.unreachable }}. Fix the cause shown in the preview and run again.{% else %}The preview call did not return a result. Check the connector health check.{% endif %}
+        next: End
+
+      - name: Report Apply Failed
+        type: set_variable
+        vars:
+          summary: |
+            Apply failed: the preview was clean but the real run did not finish cleanly on {{ vars.dest_path }}.
+            {% if vars.steps.Real_Run.data is defined and vars.steps.Real_Run.data is not none %}Run status {{ vars.steps.Real_Run.data.status }}: failed={{ vars.steps.Real_Run.data.failed }}, unreachable={{ vars.steps.Real_Run.data.unreachable }}. Check the host before retrying.{% else %}The real run did not return a result. Check the connector health check.{% endif %}
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Fleet check with an ad-hoc module
+  # ---------------------------------------------------------------------------
+
+  - name: "Fleet: Ad-hoc Reachability and Module Check"
+    description: "Problem: before patching or changing a group of hosts, an analyst needs to know which hosts answer at all. This playbook runs an ad-hoc module (ping by default) across a host pattern of a demo inventory, then splits the hosts into reachable and unreachable. Any unreachable or failed host gets an attention summary that says what to check first; a fully reachable fleet gets a clear all-clear. Edit the inventory text in the Prepare step to point at real hosts."
+    tag: "#Ansible Automation"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Fleet: Ad-hoc Reachability and Module Check"
+        requires_record: false
+        inputVariables:
+          - {name: host_pattern, label: "Host pattern (blank = all; lab-local or lab-unreach for one host)", formType: text}
+          - {name: module, label: "Module to run (blank = ansible.builtin.ping)", formType: text}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          host_pattern: "{{ vars.input.params.host_pattern | default('all', true) | trim }}"
+          module_name: "{{ vars.input.params.module | default('ansible.builtin.ping', true) | trim }}"
+        next: Fleet Module Run
+
+      - name: Fleet Module Run
+        type: connector
+        connector: ansible-automation
+        operation: run_module
+        params:
+          module: "{{ vars.module_name }}"
+          hosts: "{{ vars.host_pattern }}"
+          inventory: |
+            all:
+              children:
+                lab:
+                  hosts:
+                    lab-local:
+                      ansible_connection: local
+                    lab-unreach:
+                      ansible_host: 192.0.2.10
+                      ansible_connection: ssh
+                      ansible_user: nobody
+                      ansible_timeout: 5
+                      ansible_ssh_common_args: "-o BatchMode=yes -o ConnectTimeout=5"
+          wait: true
+          timeout: 120
+        ignore_errors: true
+        next: Fleet Answered
+
+      - name: Fleet Answered
+        type: decision
+        conditions:
+          - display: the run returned per-host results
+            when: "{{ vars.steps.Fleet_Module_Run.data is defined and vars.steps.Fleet_Module_Run.data is not none }}"
+            next: Any Host Problem
+        default: Report No Result
+
+      - name: Any Host Problem
+        type: decision
+        conditions:
+          - display: at least one host unreachable or failed
+            when: "{{ vars.steps.Fleet_Module_Run.data.unreachable > 0 or vars.steps.Fleet_Module_Run.data.failed > 0 }}"
+            next: Summarize Attention
+        default: Summarize All Reachable
+
+      - name: Summarize Attention
+        type: set_variable
+        vars:
+          summary: |
+            ATTENTION: {{ vars.steps.Fleet_Module_Run.data.unreachable }} unreachable and {{ vars.steps.Fleet_Module_Run.data.failed }} failed host task(s) for module {{ vars.module_name }} on pattern {{ vars.host_pattern }}.
+            Reachable and clean: {% for h in vars.steps.Fleet_Module_Run.data.hosts if vars.steps.Fleet_Module_Run.data.hosts[h].unreachable == 0 and vars.steps.Fleet_Module_Run.data.hosts[h].failures == 0 %}{{ h }} {% endfor %}
+            Unreachable: {% for h in vars.steps.Fleet_Module_Run.data.hosts if vars.steps.Fleet_Module_Run.data.hosts[h].unreachable > 0 %}{{ h }} {% endfor %}
+            Failed: {% for h in vars.steps.Fleet_Module_Run.data.hosts if vars.steps.Fleet_Module_Run.data.hosts[h].failures > 0 %}{{ h }} {% endfor %}
+            Check SSH access, DNS and firewall rules for the unreachable hosts before any change is pushed to them.
+        next: End
+
+      - name: Summarize All Reachable
+        type: set_variable
+        vars:
+          summary: |
+            All clear: {{ vars.steps.Fleet_Module_Run.data.ok }} host task(s) succeeded for module {{ vars.module_name }} on pattern {{ vars.host_pattern }}, no host unreachable.
+            Reachable hosts: {% for h in vars.steps.Fleet_Module_Run.data.hosts %}{{ h }} {% endfor %}
+        next: End
+
+      - name: Report No Result
+        type: set_variable
+        vars:
+          summary: "Fleet check did not return a result. The module run call failed before any host answered. Check the connector configuration and health check, then run again."
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Long job without holding the workflow
+  # ---------------------------------------------------------------------------
+
+  - name: "Long Job: Async Run With Poll and Cancel"
+    description: "Problem: a long Ansible job (a big patch window, a slow backup) should not hold a SOAR workflow open for its whole run. This playbook starts the job asynchronously, polls its status with a retry loop until it reaches a terminal state, collects the run artifacts for the outcome, and cancels the job if it has not finished when the poll budget runs out. The summary says which of those happened. The demo job sleeps for the number of seconds given."
+    tag: "#Ansible Automation"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Long Job: Async Run With Poll and Cancel"
+        requires_record: false
+        inputVariables:
+          - {name: pause_seconds, label: "Seconds the demo job runs (20 finishes inside the poll window, 600 is cancelled)", formType: integer}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          pause_seconds: "{{ vars.input.params.pause_seconds | int(20) }}"
+        next: Start Job
+
+      - name: Start Job
+        type: connector
+        connector: ansible-automation
+        operation: run_playbook
+        params:
+          source_type: inline
+          playbook: |
+            - name: Long demo job
+              hosts: localhost
+              gather_facts: false
+              tasks:
+                - name: Run for the job duration
+                  ansible.builtin.pause:
+                    seconds: {{ vars.pause_seconds }}
+          inventory: "localhost ansible_connection=local"
+          wait: false
+        ignore_errors: true
+        next: Start Succeeded
+
+      - name: Start Succeeded
+        type: decision
+        conditions:
+          - display: the job was started and an identifier came back
+            when: "{{ vars.steps.Start_Job.data is defined and vars.steps.Start_Job.data is not none and vars.steps.Start_Job.data.ident is defined }}"
+            next: Poll Run Status
+        default: Report Not Started
+
+      - name: Poll Run Status
+        type: connector
+        connector: ansible-automation
+        operation: get_run_status
+        params:
+          ident: "{{ vars.steps.Start_Job.data.ident }}"
+        retry:
+          times: 6
+          delay: 5
+          until: "{{ vars.steps.Poll_Run_Status.data is defined and vars.steps.Poll_Run_Status.data is not none and vars.steps.Poll_Run_Status.data.is_terminal == true }}"
+        ignore_errors: true
+        next: Job Finished
+
+      - name: Job Finished
+        type: decision
+        conditions:
+          - display: the job reached a terminal state inside the poll budget
+            when: "{{ vars.steps.Poll_Run_Status.data is defined and vars.steps.Poll_Run_Status.data is not none and vars.steps.Poll_Run_Status.data.is_terminal == true }}"
+            next: Get Artifacts
+        default: Cancel Job
+
+      - name: Get Artifacts
+        type: connector
+        connector: ansible-automation
+        operation: get_run_artifacts
+        params:
+          ident: "{{ vars.steps.Start_Job.data.ident }}"
+        ignore_errors: true
+        next: Summarize Finished
+
+      - name: Cancel Job
+        type: connector
+        connector: ansible-automation
+        operation: cancel_run
+        params:
+          ident: "{{ vars.steps.Start_Job.data.ident }}"
+        ignore_errors: true
+        next: Cancel Confirmed
+
+      - name: Cancel Confirmed
+        type: decision
+        conditions:
+          - display: the connector confirmed the job was stopped
+            when: "{{ vars.steps.Cancel_Job.data is defined and vars.steps.Cancel_Job.data is not none and vars.steps.Cancel_Job.data.canceled == true }}"
+            next: Summarize Cancelled
+        default: Report Cancel Unconfirmed
+
+      - name: Report Cancel Unconfirmed
+        type: set_variable
+        vars:
+          summary: "Cancel NOT confirmed: job {{ vars.steps.Start_Job.data.ident }} did not finish inside the poll window and the connector did not confirm a stop{% if vars.steps.Cancel_Job.data is defined and vars.steps.Cancel_Job.data is not none %} (canceled={{ vars.steps.Cancel_Job.data.canceled }}: {{ vars.steps.Cancel_Job.data.message }}){% endif %}. The job may still be running on the node. Check it on the node before starting the job again."
+        next: End
+
+      - name: Summarize Finished
+        type: set_variable
+        vars:
+          summary: |
+            Finished: job {{ vars.steps.Start_Job.data.ident }} reached status {{ vars.steps.Poll_Run_Status.data.status }} (rc {{ vars.steps.Poll_Run_Status.data.rc }}) inside the poll window.
+            {% if vars.steps.Get_Artifacts.data is defined and vars.steps.Get_Artifacts.data is not none %}Artifacts: {{ vars.steps.Get_Artifacts.data.events | length }} runner event(s), {{ vars.steps.Get_Artifacts.data.events | selectattr('event', 'equalto', 'runner_on_failed') | list | length }} failed task event(s).{% else %}Artifacts could not be read; read them with Get Run Artifacts on the identifier.{% endif %}
+        next: End
+
+      - name: Summarize Cancelled
+        type: set_variable
+        vars:
+          summary: |
+            Cancelled: job {{ vars.steps.Start_Job.data.ident }} did not finish inside the poll window (6 polls, 5 seconds apart). {% if vars.steps.Cancel_Job.data is defined and vars.steps.Cancel_Job.data is not none %}Cancel requested: canceled={{ vars.steps.Cancel_Job.data.canceled }}.{% else %}The cancel call did not return a result.{% endif %} Confirm the final state with Get Run Status before running the job again.
+        next: End
+
+      - name: Report Not Started
+        type: set_variable
+        vars:
+          summary: "Not started: the connector did not return a run identifier, so nothing was polled or cancelled. Check the connector health check and the Ansible runtime, then run again."
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Confirm a module is present before a run
+  # ---------------------------------------------------------------------------
+
+  - name: "Prepare: Confirm Module Before Run"
+    description: "Problem: a playbook that uses a module from a collection fails late if the collection is missing on the connector. This playbook optionally installs the collection, then lists the modules that match the name, and decides whether the module is there before any run is started. A missing module stops the flow with a summary that names the collection to install. Installs go to the connector's own collections path."
+    tag: "#Ansible Automation"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Prepare: Confirm Module Before Run"
+        requires_record: false
+        inputVariables:
+          - {name: collection, label: "Collection to install first (blank = do not install)", formType: text}
+          - {name: module_filter, label: "Module name or fragment to confirm, e.g. ansible.builtin.copy", formType: text}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          collection_name: "{{ vars.input.params.collection | default('', true) | trim }}"
+          module_filter: "{{ vars.input.params.module_filter | default('ansible.builtin.copy', true) | trim }}"
+        next: Install Requested
+
+      - name: Install Requested
+        type: decision
+        conditions:
+          - display: a collection was named
+            when: "{{ vars.collection_name | length > 0 }}"
+            next: Install Collection
+        default: List Modules
+
+      - name: Install Collection
+        type: connector
+        connector: ansible-automation
+        operation: install_collection
+        params:
+          collection: "{{ vars.collection_name }}"
+          force: false
+        ignore_errors: true
+        next: List Modules
+
+      - name: List Modules
+        type: connector
+        connector: ansible-automation
+        operation: list_modules
+        params:
+          filter: "{{ vars.module_filter }}"
+        ignore_errors: true
+        next: Module Present
+
+      - name: Module Present
+        type: decision
+        conditions:
+          - display: at least one matching module is installed
+            when: "{{ vars.steps.List_Modules.data is defined and vars.steps.List_Modules.data is not none and vars.steps.List_Modules.data.count > 0 }}"
+            next: Summarize Present
+        default: Summarize Missing
+
+      - name: Summarize Present
+        type: set_variable
+        vars:
+          summary: |
+            Present: {{ vars.steps.List_Modules.data.count }} installed module(s) match "{{ vars.module_filter }}". First matches: {{ vars.steps.List_Modules.data.modules[:5] | join(', ') }}.
+            {% if vars.collection_name | length > 0 %}{% if vars.steps.Install_Collection.data is defined and vars.steps.Install_Collection.data is not none %}Collection {{ vars.collection_name }} installed before the check.{% else %}Collection {{ vars.collection_name }} was not installed (the install call failed); the module was already present.{% endif %}{% endif %}
+            The module is available for the run.
+        next: End
+
+      - name: Summarize Missing
+        type: set_variable
+        vars:
+          summary: |
+            Missing: no installed module matches "{{ vars.module_filter }}"{% if vars.steps.List_Modules.data is defined and vars.steps.List_Modules.data is not none %} ({{ vars.steps.List_Modules.data.count }} matches){% else %} (the module listing did not return a result){% endif %}. The run was NOT started.
+            {% if vars.collection_name | length > 0 %}{% if vars.steps.Install_Collection.data is defined and vars.steps.Install_Collection.data is not none %}The collection {{ vars.collection_name }} was installed but does not provide this module. Check the module name.{% else %}The install of {{ vars.collection_name }} failed (no Galaxy access or unknown collection). Install it on the connector host, then run again.{% endif %}{% else %}No collection was named. Name the collection that provides the module and run again.{% endif %}
+        next: End
+
+      - name: End
+        type: end

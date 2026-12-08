@@ -1,0 +1,1835 @@
+{
+  "type": "workflow_collections",
+  "macros": [],
+  "exported_tags": [],
+  "data": [
+    {
+      "@type": "WorkflowCollection",
+      "name": "Sample - Ansible Automation - 1.0.1",
+      "description": "Use-case playbooks for the Ansible Automation connector. They remediate a file behind a preview gate (validate, check-mode preview, decision, real run), check a fleet with an ad-hoc module and report unreachable hosts, run a long job without holding the workflow (async run, poll until terminal, collect artifacts, cancel if it never finishes), and confirm a module is present before a run. The demo targets are files under /var/tmp and the local host only.",
+      "visible": true,
+      "image": null,
+      "uuid": "8ac27739-a3a2-5bfb-acd3-f7a43bc6bf6a",
+      "recordTags": [],
+      "workflows": [
+        {
+          "@type": "Workflow",
+          "name": "Remediate: Preview-Gated File Change",
+          "aliasName": null,
+          "tag": "#Ansible Automation",
+          "recordTags": [],
+          "description": "Problem: an analyst wants to push a change to a host, but a blind run can break things. This playbook validates the Ansible text, runs it in check mode first, and stops if the preview shows any failed or unreachable host. Only a clean preview is applied, and only when the analyst ticked Apply. The summary gives ok, changed, failed and unreachable counts per host.",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1796688292,
+          "collection": "/api/3/workflow_collections/8ac27739-a3a2-5bfb-acd3-f7a43bc6bf6a",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/4766e145-abb0-58d8-afc5-38952ae7d613",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "inputVariables": [
+                  {
+                    "name": "target_name",
+                    "label": "Target file name (created under /var/tmp/soar-uc-)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "content",
+                    "label": "Line of text to write (no quotes)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "apply",
+                    "label": "Apply the change after a clean preview",
+                    "formType": "checkbox",
+                    "dataType": "checkbox",
+                    "type": "boolean"
+                  }
+                ],
+                "title": "Remediate: Preview-Gated File Change",
+                "resources": [
+                  "alerts"
+                ],
+                "route": "50287af4-a22a-5612-b2dd-35e34e25c414",
+                "step_variables": {
+                  "input": {
+                    "params": {
+                      "target_name": "{{vars.request.data[\"target_name\"]}}",
+                      "content": "{{vars.request.data[\"content\"]}}",
+                      "apply": "{{vars.request.data[\"apply\"]}}"
+                    },
+                    "records": "{{vars.input.records}}"
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "noRecordExecution": true,
+                "singleRecordExecution": false,
+                "__triggerLimit": true,
+                "executeButtonText": "Execute",
+                "showToasterMessage": {
+                  "visible": false,
+                  "messageVisible": true
+                },
+                "displayConditions": {
+                  "alerts": {
+                    "sort": [],
+                    "limit": 30,
+                    "logic": "AND",
+                    "filters": []
+                  }
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/f414d039-bb0d-4e59-9c39-a8f1e880b18a",
+              "group": null,
+              "uuid": "4766e145-abb0-58d8-afc5-38952ae7d613"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Prepare",
+              "description": null,
+              "arguments": {
+                "dest_path": "/var/tmp/soar-uc-{{ vars.input.params.target_name | trim }}",
+                "dest_parent": "{{ '/var/tmp/soar-uc-' ~ vars.input.params.target_name.rsplit('/', 1)[0] if '/' in vars.input.params.target_name else '/var/tmp' }}",
+                "line": "{{ vars.input.params.content | trim }}",
+                "apply_requested": "{{ vars.input.params.apply | string | lower in ['true', 'on', 'yes', '1'] }}"
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "00f9ac38-da15-5c3a-97e8-8873afb6fdbf"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Validate Playbook",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "validate_playbook",
+                "params": {
+                  "source_type": "inline",
+                  "playbook": "- name: Remediate demo file\n  hosts: localhost\n  gather_facts: false\n  tasks:\n    - name: Stat the destination folder\n      ansible.builtin.stat:\n        path: {{ vars.dest_parent }}\n      register: dest_folder\n    - name: Refuse when the destination folder is missing\n      ansible.builtin.fail:\n        msg: destination folder does not exist\n      when: not dest_folder.stat.exists\n    - name: Ensure the demo file has the approved line\n      ansible.builtin.copy:\n        dest: {{ vars.dest_path }}\n        content: \"{{ vars.line }}\\n\"\n        mode: \"0644\"\n"
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Validate Playbook",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "af312548-c754-5cce-8e5a-adee6b6679c2"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Syntax Valid",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "syntax check passed",
+                    "condition": "{{ vars.steps.Validate_Playbook.data is defined and vars.steps.Validate_Playbook.data is not none and vars.steps.Validate_Playbook.data.valid == true }}",
+                    "step_iri": "/api/3/workflow_steps/bc336d79-889e-514b-8341-931746c7a83f",
+                    "step_name": "Preview Run"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/f160b747-5b67-5c3d-a500-7dd750c27ef8",
+                    "step_name": "Report Invalid"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "5732a6a1-02af-5ea8-9c57-8a3bd3e8a6c6"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Preview Run",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "run_playbook",
+                "params": {
+                  "source_type": "inline",
+                  "playbook": "- name: Remediate demo file\n  hosts: localhost\n  gather_facts: false\n  tasks:\n    - name: Stat the destination folder\n      ansible.builtin.stat:\n        path: {{ vars.dest_parent }}\n      register: dest_folder\n    - name: Refuse when the destination folder is missing\n      ansible.builtin.fail:\n        msg: destination folder does not exist\n      when: not dest_folder.stat.exists\n    - name: Ensure the demo file has the approved line\n      ansible.builtin.copy:\n        dest: {{ vars.dest_path }}\n        content: \"{{ vars.line }}\\n\"\n        mode: \"0644\"\n",
+                  "inventory": "localhost ansible_connection=local",
+                  "check_mode": true,
+                  "diff": true,
+                  "wait": true,
+                  "timeout": 120
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Run Playbook",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "bc336d79-889e-514b-8341-931746c7a83f"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Preview Clean",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "preview ran with no failed or unreachable host",
+                    "condition": "{{ vars.steps.Preview_Run.data is defined and vars.steps.Preview_Run.data is not none and vars.steps.Preview_Run.data.status == 'successful' and vars.steps.Preview_Run.data.failed == 0 and vars.steps.Preview_Run.data.unreachable == 0 }}",
+                    "step_iri": "/api/3/workflow_steps/67de15d4-d278-5958-ac3f-f619eded0ba7",
+                    "step_name": "Apply Requested"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/e8c94ec4-99a3-5643-8529-b807e6ce9917",
+                    "step_name": "Report Preview Blocked"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "770",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "dd7871f3-e86c-5c38-b566-28bc99489711"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Apply Requested",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "analyst asked to apply",
+                    "condition": "{{ vars.apply_requested | string | lower == 'true' }}",
+                    "step_iri": "/api/3/workflow_steps/9601c42b-4cff-5820-9fa3-0233b83c6a50",
+                    "step_name": "Real Run"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/5f5b0922-4373-5c6d-a597-bba0fd78e440",
+                    "step_name": "Summarize Preview Only"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "900",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "67de15d4-d278-5958-ac3f-f619eded0ba7"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Real Run",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "run_playbook",
+                "params": {
+                  "source_type": "inline",
+                  "playbook": "- name: Remediate demo file\n  hosts: localhost\n  gather_facts: false\n  tasks:\n    - name: Stat the destination folder\n      ansible.builtin.stat:\n        path: {{ vars.dest_parent }}\n      register: dest_folder\n    - name: Refuse when the destination folder is missing\n      ansible.builtin.fail:\n        msg: destination folder does not exist\n      when: not dest_folder.stat.exists\n    - name: Ensure the demo file has the approved line\n      ansible.builtin.copy:\n        dest: {{ vars.dest_path }}\n        content: \"{{ vars.line }}\\n\"\n        mode: \"0644\"\n",
+                  "inventory": "localhost ansible_connection=local",
+                  "check_mode": false,
+                  "wait": true,
+                  "timeout": 120
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Run Playbook",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "1030",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "9601c42b-4cff-5820-9fa3-0233b83c6a50"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Real Run Clean",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "applied with no failed or unreachable host",
+                    "condition": "{{ vars.steps.Real_Run.data is defined and vars.steps.Real_Run.data is not none and vars.steps.Real_Run.data.status == 'successful' and vars.steps.Real_Run.data.failed == 0 and vars.steps.Real_Run.data.unreachable == 0 }}",
+                    "step_iri": "/api/3/workflow_steps/03318a6c-c346-54c7-85eb-1436d43d5bd3",
+                    "step_name": "Summarize Applied"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/1dba6544-745b-55c4-a609-21134f04051c",
+                    "step_name": "Report Apply Failed"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "1160",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "74cc131d-1ca6-534a-98a6-fda414f1dbf8"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Applied",
+              "description": null,
+              "arguments": {
+                "summary": "Applied: {{ vars.dest_path }} was written on the host after a clean preview (preview predicted {{ vars.steps.Preview_Run.data.changed }} change(s), no failures).\nPer host:\n{% for h in vars.steps.Real_Run.data.hosts %}\n- {{ h }}: ok={{ vars.steps.Real_Run.data.hosts[h].ok }}, changed={{ vars.steps.Real_Run.data.hosts[h].changed }}, failed={{ vars.steps.Real_Run.data.hosts[h].failures }}, unreachable={{ vars.steps.Real_Run.data.hosts[h].unreachable }}\n{% endfor %}\n"
+              },
+              "status": null,
+              "top": "1290",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "03318a6c-c346-54c7-85eb-1436d43d5bd3"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Preview Only",
+              "description": null,
+              "arguments": {
+                "summary": "Preview only: nothing was changed. {{ vars.dest_path }} would be changed (preview predicted {{ vars.steps.Preview_Run.data.changed }} change(s), no failures). Run the playbook again with Apply ticked to make the change.\n"
+              },
+              "status": null,
+              "top": "1030",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "5f5b0922-4373-5c6d-a597-bba0fd78e440"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Report Invalid",
+              "description": null,
+              "arguments": {
+                "summary": "Not run: the Ansible text failed the syntax check. Nothing was previewed or changed. Syntax check output: {{ vars.steps.Validate_Playbook.data.stderr if vars.steps.Validate_Playbook.data is defined and vars.steps.Validate_Playbook.data is not none else 'the validate call did not return a result' }}"
+              },
+              "status": null,
+              "top": "640",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "f160b747-5b67-5c3d-a500-7dd750c27ef8"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Report Preview Blocked",
+              "description": null,
+              "arguments": {
+                "summary": "Blocked: the preview did not come back clean, so nothing was applied to {{ vars.dest_path }}.\n{% if vars.steps.Preview_Run.data is defined and vars.steps.Preview_Run.data is not none %}Preview status {{ vars.steps.Preview_Run.data.status }}: failed={{ vars.steps.Preview_Run.data.failed }}, unreachable={{ vars.steps.Preview_Run.data.unreachable }}. Fix the cause shown in the preview and run again.{% else %}The preview call did not return a result. Check the connector health check.{% endif %}\n"
+              },
+              "status": null,
+              "top": "900",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "e8c94ec4-99a3-5643-8529-b807e6ce9917"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Report Apply Failed",
+              "description": null,
+              "arguments": {
+                "summary": "Apply failed: the preview was clean but the real run did not finish cleanly on {{ vars.dest_path }}.\n{% if vars.steps.Real_Run.data is defined and vars.steps.Real_Run.data is not none %}Run status {{ vars.steps.Real_Run.data.status }}: failed={{ vars.steps.Real_Run.data.failed }}, unreachable={{ vars.steps.Real_Run.data.unreachable }}. Check the host before retrying.{% else %}The real run did not return a result. Check the connector health check.{% endif %}\n"
+              },
+              "status": null,
+              "top": "1290",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "1dba6544-745b-55c4-a609-21134f04051c"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "End",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1420",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "e7e278cd-f18e-51f1-9891-a92cfa91429d"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> Prepare",
+              "targetStep": "/api/3/workflow_steps/00f9ac38-da15-5c3a-97e8-8873afb6fdbf",
+              "sourceStep": "/api/3/workflow_steps/4766e145-abb0-58d8-afc5-38952ae7d613",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "7e8e1730-f73b-556d-92bf-baf8b529c549"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Prepare -> Validate Playbook",
+              "targetStep": "/api/3/workflow_steps/af312548-c754-5cce-8e5a-adee6b6679c2",
+              "sourceStep": "/api/3/workflow_steps/00f9ac38-da15-5c3a-97e8-8873afb6fdbf",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ef89f97e-6586-5587-af08-fab36820cca4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Validate Playbook -> Syntax Valid",
+              "targetStep": "/api/3/workflow_steps/5732a6a1-02af-5ea8-9c57-8a3bd3e8a6c6",
+              "sourceStep": "/api/3/workflow_steps/af312548-c754-5cce-8e5a-adee6b6679c2",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "c24c4374-cd4a-5061-832d-dc9d05ed866b"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Syntax Valid -> Preview Run",
+              "targetStep": "/api/3/workflow_steps/bc336d79-889e-514b-8341-931746c7a83f",
+              "sourceStep": "/api/3/workflow_steps/5732a6a1-02af-5ea8-9c57-8a3bd3e8a6c6",
+              "label": "syntax check passed",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "fdf2e501-7bf2-525f-a2bb-02c970bf6b1b"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Syntax Valid -> Report Invalid",
+              "targetStep": "/api/3/workflow_steps/f160b747-5b67-5c3d-a500-7dd750c27ef8",
+              "sourceStep": "/api/3/workflow_steps/5732a6a1-02af-5ea8-9c57-8a3bd3e8a6c6",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "56e6698b-d45b-5624-950c-8b13b8bee611"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Preview Run -> Preview Clean",
+              "targetStep": "/api/3/workflow_steps/dd7871f3-e86c-5c38-b566-28bc99489711",
+              "sourceStep": "/api/3/workflow_steps/bc336d79-889e-514b-8341-931746c7a83f",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "d4e5e5a7-28d5-56a5-8e79-e97397fb056d"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Preview Clean -> Apply Requested",
+              "targetStep": "/api/3/workflow_steps/67de15d4-d278-5958-ac3f-f619eded0ba7",
+              "sourceStep": "/api/3/workflow_steps/dd7871f3-e86c-5c38-b566-28bc99489711",
+              "label": "preview ran with no failed or unreachable host",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "98fdb9cf-01fc-5e4c-aa2a-c2dd7b20cf25"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Preview Clean -> Report Preview Blocked",
+              "targetStep": "/api/3/workflow_steps/e8c94ec4-99a3-5643-8529-b807e6ce9917",
+              "sourceStep": "/api/3/workflow_steps/dd7871f3-e86c-5c38-b566-28bc99489711",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "80899062-0fee-5407-9282-43501256cdf4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Apply Requested -> Real Run",
+              "targetStep": "/api/3/workflow_steps/9601c42b-4cff-5820-9fa3-0233b83c6a50",
+              "sourceStep": "/api/3/workflow_steps/67de15d4-d278-5958-ac3f-f619eded0ba7",
+              "label": "analyst asked to apply",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "53621b20-8bf6-5ecf-a789-9b94bdaac8d5"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Apply Requested -> Summarize Preview Only",
+              "targetStep": "/api/3/workflow_steps/5f5b0922-4373-5c6d-a597-bba0fd78e440",
+              "sourceStep": "/api/3/workflow_steps/67de15d4-d278-5958-ac3f-f619eded0ba7",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b439e7bf-d3e7-5752-9f90-f077caf2fff7"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Real Run -> Real Run Clean",
+              "targetStep": "/api/3/workflow_steps/74cc131d-1ca6-534a-98a6-fda414f1dbf8",
+              "sourceStep": "/api/3/workflow_steps/9601c42b-4cff-5820-9fa3-0233b83c6a50",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "a4a782cb-a4ec-593e-807e-bfacae385920"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Real Run Clean -> Summarize Applied",
+              "targetStep": "/api/3/workflow_steps/03318a6c-c346-54c7-85eb-1436d43d5bd3",
+              "sourceStep": "/api/3/workflow_steps/74cc131d-1ca6-534a-98a6-fda414f1dbf8",
+              "label": "applied with no failed or unreachable host",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "12e0b0a4-daca-5c66-8616-9965a2434df6"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Real Run Clean -> Report Apply Failed",
+              "targetStep": "/api/3/workflow_steps/1dba6544-745b-55c4-a609-21134f04051c",
+              "sourceStep": "/api/3/workflow_steps/74cc131d-1ca6-534a-98a6-fda414f1dbf8",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "3c4c74c0-0a4c-56e4-bba5-f58132b72dc8"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Applied -> End",
+              "targetStep": "/api/3/workflow_steps/e7e278cd-f18e-51f1-9891-a92cfa91429d",
+              "sourceStep": "/api/3/workflow_steps/03318a6c-c346-54c7-85eb-1436d43d5bd3",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "d1918e8d-4272-5d87-9bb3-d3d0dafc216d"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Preview Only -> End",
+              "targetStep": "/api/3/workflow_steps/e7e278cd-f18e-51f1-9891-a92cfa91429d",
+              "sourceStep": "/api/3/workflow_steps/5f5b0922-4373-5c6d-a597-bba0fd78e440",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e8c09c7b-2129-5c90-b902-183a652d857f"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Report Invalid -> End",
+              "targetStep": "/api/3/workflow_steps/e7e278cd-f18e-51f1-9891-a92cfa91429d",
+              "sourceStep": "/api/3/workflow_steps/f160b747-5b67-5c3d-a500-7dd750c27ef8",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "6449e512-5f43-5a3d-bc29-02b1126c0d5e"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Report Preview Blocked -> End",
+              "targetStep": "/api/3/workflow_steps/e7e278cd-f18e-51f1-9891-a92cfa91429d",
+              "sourceStep": "/api/3/workflow_steps/e8c94ec4-99a3-5643-8529-b807e6ce9917",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "23c2177c-d98a-562d-b1db-5f8a4ba36233"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Report Apply Failed -> End",
+              "targetStep": "/api/3/workflow_steps/e7e278cd-f18e-51f1-9891-a92cfa91429d",
+              "sourceStep": "/api/3/workflow_steps/1dba6544-745b-55c4-a609-21134f04051c",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "0c36658a-5c46-599b-83fb-125d89ce5ae4"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "6de62a52-4f38-54ca-afe3-161f9b774906",
+          "owners": [],
+          "isPrivate": false
+        },
+        {
+          "@type": "Workflow",
+          "name": "Fleet: Ad-hoc Reachability and Module Check",
+          "aliasName": null,
+          "tag": "#Ansible Automation",
+          "recordTags": [],
+          "description": "Problem: before patching or changing a group of hosts, an analyst needs to know which hosts answer at all. This playbook runs an ad-hoc module (ping by default) across a host pattern of a demo inventory, then splits the hosts into reachable and unreachable. Any unreachable or failed host gets an attention summary that says what to check first; a fully reachable fleet gets a clear all-clear. Edit the inventory text in the Prepare step to point at real hosts.",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1796688292,
+          "collection": "/api/3/workflow_collections/8ac27739-a3a2-5bfb-acd3-f7a43bc6bf6a",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/350ebe40-fe9a-5ddf-bd2c-1ad6ef770ce3",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "inputVariables": [
+                  {
+                    "name": "host_pattern",
+                    "label": "Host pattern (blank = all; lab-local or lab-unreach for one host)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "module",
+                    "label": "Module to run (blank = ansible.builtin.ping)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  }
+                ],
+                "title": "Fleet: Ad-hoc Reachability and Module Check",
+                "resources": [
+                  "alerts"
+                ],
+                "route": "396c8a65-af44-5424-9fb3-ac1ed6396fd5",
+                "step_variables": {
+                  "input": {
+                    "params": {
+                      "host_pattern": "{{vars.request.data[\"host_pattern\"]}}",
+                      "module": "{{vars.request.data[\"module\"]}}"
+                    },
+                    "records": "{{vars.input.records}}"
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "noRecordExecution": true,
+                "singleRecordExecution": false,
+                "__triggerLimit": true,
+                "executeButtonText": "Execute",
+                "showToasterMessage": {
+                  "visible": false,
+                  "messageVisible": true
+                },
+                "displayConditions": {
+                  "alerts": {
+                    "sort": [],
+                    "limit": 30,
+                    "logic": "AND",
+                    "filters": []
+                  }
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/f414d039-bb0d-4e59-9c39-a8f1e880b18a",
+              "group": null,
+              "uuid": "350ebe40-fe9a-5ddf-bd2c-1ad6ef770ce3"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Prepare",
+              "description": null,
+              "arguments": {
+                "host_pattern": "{{ vars.input.params.host_pattern | default('all', true) | trim }}",
+                "module_name": "{{ vars.input.params.module | default('ansible.builtin.ping', true) | trim }}"
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "80359703-1b8d-554b-9a60-c0104a19437b"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Fleet Module Run",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "run_module",
+                "params": {
+                  "module": "{{ vars.module_name }}",
+                  "hosts": "{{ vars.host_pattern }}",
+                  "inventory": "all:\n  children:\n    lab:\n      hosts:\n        lab-local:\n          ansible_connection: local\n        lab-unreach:\n          ansible_host: 192.0.2.10\n          ansible_connection: ssh\n          ansible_user: nobody\n          ansible_timeout: 5\n          ansible_ssh_common_args: \"-o BatchMode=yes -o ConnectTimeout=5\"\n",
+                  "wait": true,
+                  "timeout": 120
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Run Module",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "ad404a06-5ac5-5f83-9f03-6f76d2e65f2f"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Fleet Answered",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "the run returned per-host results",
+                    "condition": "{{ vars.steps.Fleet_Module_Run.data is defined and vars.steps.Fleet_Module_Run.data is not none }}",
+                    "step_iri": "/api/3/workflow_steps/22e08f32-cfba-5252-920d-73bd7c5d1567",
+                    "step_name": "Any Host Problem"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/c36f1150-9437-5ebe-a5d7-bdc39efe17e7",
+                    "step_name": "Report No Result"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "feadb097-fd19-52ae-b95e-1fe71140f412"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Any Host Problem",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "at least one host unreachable or failed",
+                    "condition": "{{ vars.steps.Fleet_Module_Run.data.unreachable > 0 or vars.steps.Fleet_Module_Run.data.failed > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/12534a92-226c-5817-8222-1beb01bb78be",
+                    "step_name": "Summarize Attention"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/bb70a349-6588-5f4c-b55f-d88a2d480b0c",
+                    "step_name": "Summarize All Reachable"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "22e08f32-cfba-5252-920d-73bd7c5d1567"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Attention",
+              "description": null,
+              "arguments": {
+                "summary": "ATTENTION: {{ vars.steps.Fleet_Module_Run.data.unreachable }} unreachable and {{ vars.steps.Fleet_Module_Run.data.failed }} failed host task(s) for module {{ vars.module_name }} on pattern {{ vars.host_pattern }}.\nReachable and clean: {% for h in vars.steps.Fleet_Module_Run.data.hosts if vars.steps.Fleet_Module_Run.data.hosts[h].unreachable == 0 and vars.steps.Fleet_Module_Run.data.hosts[h].failures == 0 %}{{ h }} {% endfor %}\nUnreachable: {% for h in vars.steps.Fleet_Module_Run.data.hosts if vars.steps.Fleet_Module_Run.data.hosts[h].unreachable > 0 %}{{ h }} {% endfor %}\nFailed: {% for h in vars.steps.Fleet_Module_Run.data.hosts if vars.steps.Fleet_Module_Run.data.hosts[h].failures > 0 %}{{ h }} {% endfor %}\nCheck SSH access, DNS and firewall rules for the unreachable hosts before any change is pushed to them.\n"
+              },
+              "status": null,
+              "top": "770",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "12534a92-226c-5817-8222-1beb01bb78be"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize All Reachable",
+              "description": null,
+              "arguments": {
+                "summary": "All clear: {{ vars.steps.Fleet_Module_Run.data.ok }} host task(s) succeeded for module {{ vars.module_name }} on pattern {{ vars.host_pattern }}, no host unreachable.\nReachable hosts: {% for h in vars.steps.Fleet_Module_Run.data.hosts %}{{ h }} {% endfor %}\n"
+              },
+              "status": null,
+              "top": "770",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "bb70a349-6588-5f4c-b55f-d88a2d480b0c"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Report No Result",
+              "description": null,
+              "arguments": {
+                "summary": "Fleet check did not return a result. The module run call failed before any host answered. Check the connector configuration and health check, then run again."
+              },
+              "status": null,
+              "top": "640",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "c36f1150-9437-5ebe-a5d7-bdc39efe17e7"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "End",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "900",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "3a3a590e-435c-54f3-988b-64c92d58354c"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> Prepare",
+              "targetStep": "/api/3/workflow_steps/80359703-1b8d-554b-9a60-c0104a19437b",
+              "sourceStep": "/api/3/workflow_steps/350ebe40-fe9a-5ddf-bd2c-1ad6ef770ce3",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "c60081e9-bbd2-5a43-bd73-c98ce3450331"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Prepare -> Fleet Module Run",
+              "targetStep": "/api/3/workflow_steps/ad404a06-5ac5-5f83-9f03-6f76d2e65f2f",
+              "sourceStep": "/api/3/workflow_steps/80359703-1b8d-554b-9a60-c0104a19437b",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "4c7ece14-d668-5bcc-a12d-e756bc1d9c8c"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Fleet Module Run -> Fleet Answered",
+              "targetStep": "/api/3/workflow_steps/feadb097-fd19-52ae-b95e-1fe71140f412",
+              "sourceStep": "/api/3/workflow_steps/ad404a06-5ac5-5f83-9f03-6f76d2e65f2f",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "8fe02568-54a2-5716-96fb-f6a4eb8684c8"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Fleet Answered -> Any Host Problem",
+              "targetStep": "/api/3/workflow_steps/22e08f32-cfba-5252-920d-73bd7c5d1567",
+              "sourceStep": "/api/3/workflow_steps/feadb097-fd19-52ae-b95e-1fe71140f412",
+              "label": "the run returned per-host results",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "93b81331-84e3-5912-b76e-4dfacb62a545"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Fleet Answered -> Report No Result",
+              "targetStep": "/api/3/workflow_steps/c36f1150-9437-5ebe-a5d7-bdc39efe17e7",
+              "sourceStep": "/api/3/workflow_steps/feadb097-fd19-52ae-b95e-1fe71140f412",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "bcaa3457-82d9-5d0a-a322-687399658ae5"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Any Host Problem -> Summarize Attention",
+              "targetStep": "/api/3/workflow_steps/12534a92-226c-5817-8222-1beb01bb78be",
+              "sourceStep": "/api/3/workflow_steps/22e08f32-cfba-5252-920d-73bd7c5d1567",
+              "label": "at least one host unreachable or failed",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e2e7981c-8eaa-5ed5-9a1e-4040007770d8"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Any Host Problem -> Summarize All Reachable",
+              "targetStep": "/api/3/workflow_steps/bb70a349-6588-5f4c-b55f-d88a2d480b0c",
+              "sourceStep": "/api/3/workflow_steps/22e08f32-cfba-5252-920d-73bd7c5d1567",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "26e467ff-7d7e-5e52-98f5-c6c51e678b40"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Attention -> End",
+              "targetStep": "/api/3/workflow_steps/3a3a590e-435c-54f3-988b-64c92d58354c",
+              "sourceStep": "/api/3/workflow_steps/12534a92-226c-5817-8222-1beb01bb78be",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "6369bd99-ebf4-54e0-ab08-edc51ebddd51"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize All Reachable -> End",
+              "targetStep": "/api/3/workflow_steps/3a3a590e-435c-54f3-988b-64c92d58354c",
+              "sourceStep": "/api/3/workflow_steps/bb70a349-6588-5f4c-b55f-d88a2d480b0c",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "80e2b51b-bd13-518e-b07d-69c4e2ae0c2e"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Report No Result -> End",
+              "targetStep": "/api/3/workflow_steps/3a3a590e-435c-54f3-988b-64c92d58354c",
+              "sourceStep": "/api/3/workflow_steps/c36f1150-9437-5ebe-a5d7-bdc39efe17e7",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b82f48a6-5145-5196-800e-c715891522ef"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "89061240-2e57-553a-bbdc-2eceb49f4b1c",
+          "owners": [],
+          "isPrivate": false
+        },
+        {
+          "@type": "Workflow",
+          "name": "Long Job: Async Run With Poll and Cancel",
+          "aliasName": null,
+          "tag": "#Ansible Automation",
+          "recordTags": [],
+          "description": "Problem: a long Ansible job (a big patch window, a slow backup) should not hold a SOAR workflow open for its whole run. This playbook starts the job asynchronously, polls its status with a retry loop until it reaches a terminal state, collects the run artifacts for the outcome, and cancels the job if it has not finished when the poll budget runs out. The summary says which of those happened. The demo job sleeps for the number of seconds given.",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1796688292,
+          "collection": "/api/3/workflow_collections/8ac27739-a3a2-5bfb-acd3-f7a43bc6bf6a",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/ec5742ce-c8a4-598b-9cf0-e638781caa9e",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "inputVariables": [
+                  {
+                    "name": "pause_seconds",
+                    "label": "Seconds the demo job runs (20 finishes inside the poll window, 600 is cancelled)",
+                    "formType": "integer",
+                    "dataType": "integer",
+                    "type": "integer"
+                  }
+                ],
+                "title": "Long Job: Async Run With Poll and Cancel",
+                "resources": [
+                  "alerts"
+                ],
+                "route": "b39309a7-02dc-511b-9bc9-0873a861835e",
+                "step_variables": {
+                  "input": {
+                    "params": {
+                      "pause_seconds": "{{vars.request.data[\"pause_seconds\"]}}"
+                    },
+                    "records": "{{vars.input.records}}"
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "noRecordExecution": true,
+                "singleRecordExecution": false,
+                "__triggerLimit": true,
+                "executeButtonText": "Execute",
+                "showToasterMessage": {
+                  "visible": false,
+                  "messageVisible": true
+                },
+                "displayConditions": {
+                  "alerts": {
+                    "sort": [],
+                    "limit": 30,
+                    "logic": "AND",
+                    "filters": []
+                  }
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/f414d039-bb0d-4e59-9c39-a8f1e880b18a",
+              "group": null,
+              "uuid": "ec5742ce-c8a4-598b-9cf0-e638781caa9e"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Prepare",
+              "description": null,
+              "arguments": {
+                "pause_seconds": "{{ vars.input.params.pause_seconds | int(20) }}"
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "54f977d6-e2a4-5e1f-bb3f-ee50ec58b144"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Start Job",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "run_playbook",
+                "params": {
+                  "source_type": "inline",
+                  "playbook": "- name: Long demo job\n  hosts: localhost\n  gather_facts: false\n  tasks:\n    - name: Run for the job duration\n      ansible.builtin.pause:\n        seconds: {{ vars.pause_seconds }}\n",
+                  "inventory": "localhost ansible_connection=local",
+                  "wait": false
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Run Playbook",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "f06f403c-e985-5ee7-b0f7-ea4984b8b69b"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Start Succeeded",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "the job was started and an identifier came back",
+                    "condition": "{{ vars.steps.Start_Job.data is defined and vars.steps.Start_Job.data is not none and vars.steps.Start_Job.data.ident is defined }}",
+                    "step_iri": "/api/3/workflow_steps/5ec1a502-eeb9-58a7-a131-ed52530b5398",
+                    "step_name": "Poll Run Status"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/b915d0b5-ba9a-5f02-8cbb-d60e3f391585",
+                    "step_name": "Report Not Started"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "339b9163-d7b1-5c60-a4bf-3db798260491"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Poll Run Status",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "get_run_status",
+                "params": {
+                  "ident": "{{ vars.steps.Start_Job.data.ident }}"
+                },
+                "ignore_errors": true,
+                "do_until": {
+                  "condition": "{{ vars.steps.Poll_Run_Status.data is defined and vars.steps.Poll_Run_Status.data is not none and vars.steps.Poll_Run_Status.data.is_terminal == true }}",
+                  "retries": 6,
+                  "delay": 5
+                },
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Get Run Status",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "5ec1a502-eeb9-58a7-a131-ed52530b5398"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Job Finished",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "the job reached a terminal state inside the poll budget",
+                    "condition": "{{ vars.steps.Poll_Run_Status.data is defined and vars.steps.Poll_Run_Status.data is not none and vars.steps.Poll_Run_Status.data.is_terminal == true }}",
+                    "step_iri": "/api/3/workflow_steps/3d0a2681-e13c-581c-a0b2-76ed96ba9248",
+                    "step_name": "Get Artifacts"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/72837f7c-d2ff-5c9b-b544-3ba9417219b4",
+                    "step_name": "Cancel Job"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "770",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "d9ec1693-9ebd-58a1-a45f-7da992b3ca9c"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Get Artifacts",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "get_run_artifacts",
+                "params": {
+                  "ident": "{{ vars.steps.Start_Job.data.ident }}"
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Get Run Artifacts",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "900",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "3d0a2681-e13c-581c-a0b2-76ed96ba9248"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Cancel Job",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "cancel_run",
+                "params": {
+                  "ident": "{{ vars.steps.Start_Job.data.ident }}"
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Cancel Run",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "900",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "72837f7c-d2ff-5c9b-b544-3ba9417219b4"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Cancel Confirmed",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "the connector confirmed the job was stopped",
+                    "condition": "{{ vars.steps.Cancel_Job.data is defined and vars.steps.Cancel_Job.data is not none and vars.steps.Cancel_Job.data.canceled == true }}",
+                    "step_iri": "/api/3/workflow_steps/9682fabc-55e4-529e-b5f3-14f15548102b",
+                    "step_name": "Summarize Cancelled"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/c0711f93-20fb-5e75-9a51-4ff3c8f9a961",
+                    "step_name": "Report Cancel Unconfirmed"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "1030",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "06c65d74-73a2-59da-b9b7-7442204f5ede"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Report Cancel Unconfirmed",
+              "description": null,
+              "arguments": {
+                "summary": "Cancel NOT confirmed: job {{ vars.steps.Start_Job.data.ident }} did not finish inside the poll window and the connector did not confirm a stop{% if vars.steps.Cancel_Job.data is defined and vars.steps.Cancel_Job.data is not none %} (canceled={{ vars.steps.Cancel_Job.data.canceled }}: {{ vars.steps.Cancel_Job.data.message }}){% endif %}. The job may still be running on the node. Check it on the node before starting the job again."
+              },
+              "status": null,
+              "top": "1160",
+              "left": "880",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "c0711f93-20fb-5e75-9a51-4ff3c8f9a961"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Finished",
+              "description": null,
+              "arguments": {
+                "summary": "Finished: job {{ vars.steps.Start_Job.data.ident }} reached status {{ vars.steps.Poll_Run_Status.data.status }} (rc {{ vars.steps.Poll_Run_Status.data.rc }}) inside the poll window.\n{% if vars.steps.Get_Artifacts.data is defined and vars.steps.Get_Artifacts.data is not none %}Artifacts: {{ vars.steps.Get_Artifacts.data.events | length }} runner event(s), {{ vars.steps.Get_Artifacts.data.events | selectattr('event', 'equalto', 'runner_on_failed') | list | length }} failed task event(s).{% else %}Artifacts could not be read; read them with Get Run Artifacts on the identifier.{% endif %}\n"
+              },
+              "status": null,
+              "top": "1030",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "fa8752b5-086c-5f64-98a3-e99a5ef4939a"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Cancelled",
+              "description": null,
+              "arguments": {
+                "summary": "Cancelled: job {{ vars.steps.Start_Job.data.ident }} did not finish inside the poll window (6 polls, 5 seconds apart). {% if vars.steps.Cancel_Job.data is defined and vars.steps.Cancel_Job.data is not none %}Cancel requested: canceled={{ vars.steps.Cancel_Job.data.canceled }}.{% else %}The cancel call did not return a result.{% endif %} Confirm the final state with Get Run Status before running the job again.\n"
+              },
+              "status": null,
+              "top": "1160",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "9682fabc-55e4-529e-b5f3-14f15548102b"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Report Not Started",
+              "description": null,
+              "arguments": {
+                "summary": "Not started: the connector did not return a run identifier, so nothing was polled or cancelled. Check the connector health check and the Ansible runtime, then run again."
+              },
+              "status": null,
+              "top": "640",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "b915d0b5-ba9a-5f02-8cbb-d60e3f391585"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "End",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1290",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "126c3076-4002-51bb-addd-67bf3746179f"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> Prepare",
+              "targetStep": "/api/3/workflow_steps/54f977d6-e2a4-5e1f-bb3f-ee50ec58b144",
+              "sourceStep": "/api/3/workflow_steps/ec5742ce-c8a4-598b-9cf0-e638781caa9e",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "670c284b-9fe4-5779-b227-f96712529cfd"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Prepare -> Start Job",
+              "targetStep": "/api/3/workflow_steps/f06f403c-e985-5ee7-b0f7-ea4984b8b69b",
+              "sourceStep": "/api/3/workflow_steps/54f977d6-e2a4-5e1f-bb3f-ee50ec58b144",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e040f4e2-c6cd-55e6-abcd-e7e8a3991f9d"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start Job -> Start Succeeded",
+              "targetStep": "/api/3/workflow_steps/339b9163-d7b1-5c60-a4bf-3db798260491",
+              "sourceStep": "/api/3/workflow_steps/f06f403c-e985-5ee7-b0f7-ea4984b8b69b",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "57a1089a-8763-5bdb-ad25-cba248d52a8d"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start Succeeded -> Poll Run Status",
+              "targetStep": "/api/3/workflow_steps/5ec1a502-eeb9-58a7-a131-ed52530b5398",
+              "sourceStep": "/api/3/workflow_steps/339b9163-d7b1-5c60-a4bf-3db798260491",
+              "label": "the job was started and an identifier came back",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e2c8cbb3-89b4-56c9-b8ad-a7132821710c"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start Succeeded -> Report Not Started",
+              "targetStep": "/api/3/workflow_steps/b915d0b5-ba9a-5f02-8cbb-d60e3f391585",
+              "sourceStep": "/api/3/workflow_steps/339b9163-d7b1-5c60-a4bf-3db798260491",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "200b087e-887c-5646-9d66-904c1ad6e907"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Poll Run Status -> Job Finished",
+              "targetStep": "/api/3/workflow_steps/d9ec1693-9ebd-58a1-a45f-7da992b3ca9c",
+              "sourceStep": "/api/3/workflow_steps/5ec1a502-eeb9-58a7-a131-ed52530b5398",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "d45fa041-49f1-5dcb-853e-207d89503a0b"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Job Finished -> Get Artifacts",
+              "targetStep": "/api/3/workflow_steps/3d0a2681-e13c-581c-a0b2-76ed96ba9248",
+              "sourceStep": "/api/3/workflow_steps/d9ec1693-9ebd-58a1-a45f-7da992b3ca9c",
+              "label": "the job reached a terminal state inside the poll budget",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e7564982-db9c-57ee-be26-9590daeb95b8"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Job Finished -> Cancel Job",
+              "targetStep": "/api/3/workflow_steps/72837f7c-d2ff-5c9b-b544-3ba9417219b4",
+              "sourceStep": "/api/3/workflow_steps/d9ec1693-9ebd-58a1-a45f-7da992b3ca9c",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b9f28fe7-d5f3-5c0a-adf2-ad7ce2b9cd18"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Get Artifacts -> Summarize Finished",
+              "targetStep": "/api/3/workflow_steps/fa8752b5-086c-5f64-98a3-e99a5ef4939a",
+              "sourceStep": "/api/3/workflow_steps/3d0a2681-e13c-581c-a0b2-76ed96ba9248",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "811bb80c-094f-5275-8e2c-6351c5765b3a"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Cancel Job -> Cancel Confirmed",
+              "targetStep": "/api/3/workflow_steps/06c65d74-73a2-59da-b9b7-7442204f5ede",
+              "sourceStep": "/api/3/workflow_steps/72837f7c-d2ff-5c9b-b544-3ba9417219b4",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "38cfe3ab-e2bc-5475-9b74-b5c184af8599"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Cancel Confirmed -> Summarize Cancelled",
+              "targetStep": "/api/3/workflow_steps/9682fabc-55e4-529e-b5f3-14f15548102b",
+              "sourceStep": "/api/3/workflow_steps/06c65d74-73a2-59da-b9b7-7442204f5ede",
+              "label": "the connector confirmed the job was stopped",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "d9118f8a-f5d1-5b8a-952c-f7f0084c11ce"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Cancel Confirmed -> Report Cancel Unconfirmed",
+              "targetStep": "/api/3/workflow_steps/c0711f93-20fb-5e75-9a51-4ff3c8f9a961",
+              "sourceStep": "/api/3/workflow_steps/06c65d74-73a2-59da-b9b7-7442204f5ede",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "85d899a6-610f-5384-9818-a6bfc2819ba3"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Report Cancel Unconfirmed -> End",
+              "targetStep": "/api/3/workflow_steps/126c3076-4002-51bb-addd-67bf3746179f",
+              "sourceStep": "/api/3/workflow_steps/c0711f93-20fb-5e75-9a51-4ff3c8f9a961",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "0b549cdb-3835-5cae-ad0e-b1f8621b64b1"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Finished -> End",
+              "targetStep": "/api/3/workflow_steps/126c3076-4002-51bb-addd-67bf3746179f",
+              "sourceStep": "/api/3/workflow_steps/fa8752b5-086c-5f64-98a3-e99a5ef4939a",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ddc37072-388b-5f93-992d-684e784a3a87"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Cancelled -> End",
+              "targetStep": "/api/3/workflow_steps/126c3076-4002-51bb-addd-67bf3746179f",
+              "sourceStep": "/api/3/workflow_steps/9682fabc-55e4-529e-b5f3-14f15548102b",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "67247bc4-fe75-53f2-b2d3-6567809c77e4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Report Not Started -> End",
+              "targetStep": "/api/3/workflow_steps/126c3076-4002-51bb-addd-67bf3746179f",
+              "sourceStep": "/api/3/workflow_steps/b915d0b5-ba9a-5f02-8cbb-d60e3f391585",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "54d9b350-6aec-5fe8-b993-b5db8be1377c"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "7dbc58f0-df9a-5301-9c95-7c2a331d087e",
+          "owners": [],
+          "isPrivate": false
+        },
+        {
+          "@type": "Workflow",
+          "name": "Prepare: Confirm Module Before Run",
+          "aliasName": null,
+          "tag": "#Ansible Automation",
+          "recordTags": [],
+          "description": "Problem: a playbook that uses a module from a collection fails late if the collection is missing on the connector. This playbook optionally installs the collection, then lists the modules that match the name, and decides whether the module is there before any run is started. A missing module stops the flow with a summary that names the collection to install. Installs go to the connector's own collections path.",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1796688292,
+          "collection": "/api/3/workflow_collections/8ac27739-a3a2-5bfb-acd3-f7a43bc6bf6a",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/97a1e59e-94bf-5135-8ae9-1c7f135dc944",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "inputVariables": [
+                  {
+                    "name": "collection",
+                    "label": "Collection to install first (blank = do not install)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "module_filter",
+                    "label": "Module name or fragment to confirm, e.g. ansible.builtin.copy",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  }
+                ],
+                "title": "Prepare: Confirm Module Before Run",
+                "resources": [
+                  "alerts"
+                ],
+                "route": "b954b384-b848-55b0-8951-6c65245d10e0",
+                "step_variables": {
+                  "input": {
+                    "params": {
+                      "collection": "{{vars.request.data[\"collection\"]}}",
+                      "module_filter": "{{vars.request.data[\"module_filter\"]}}"
+                    },
+                    "records": "{{vars.input.records}}"
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "noRecordExecution": true,
+                "singleRecordExecution": false,
+                "__triggerLimit": true,
+                "executeButtonText": "Execute",
+                "showToasterMessage": {
+                  "visible": false,
+                  "messageVisible": true
+                },
+                "displayConditions": {
+                  "alerts": {
+                    "sort": [],
+                    "limit": 30,
+                    "logic": "AND",
+                    "filters": []
+                  }
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/f414d039-bb0d-4e59-9c39-a8f1e880b18a",
+              "group": null,
+              "uuid": "97a1e59e-94bf-5135-8ae9-1c7f135dc944"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Prepare",
+              "description": null,
+              "arguments": {
+                "collection_name": "{{ vars.input.params.collection | default('', true) | trim }}",
+                "module_filter": "{{ vars.input.params.module_filter | default('ansible.builtin.copy', true) | trim }}"
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "b092c023-e254-54e4-a64c-c93ebf9699ab"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Install Requested",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "a collection was named",
+                    "condition": "{{ vars.collection_name | length > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/3a663bc3-8af9-56af-ac2c-f59957bca4f8",
+                    "step_name": "Install Collection"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/a7307cfd-50db-5d6c-97bf-0305a09bfb48",
+                    "step_name": "List Modules"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "401b1ef2-9bd2-5941-b39b-15e051886ced"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Install Collection",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "install_collection",
+                "params": {
+                  "collection": "{{ vars.collection_name }}",
+                  "force": false
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "Install Collection",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "3a663bc3-8af9-56af-ac2c-f59957bca4f8"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "List Modules",
+              "description": null,
+              "arguments": {
+                "connector": "ansible-automation",
+                "operation": "list_modules",
+                "params": {
+                  "filter": "{{ vars.module_filter }}"
+                },
+                "ignore_errors": true,
+                "version": "1.0.0",
+                "name": "Ansible Automation",
+                "operationTitle": "List Modules",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "640",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "a7307cfd-50db-5d6c-97bf-0305a09bfb48"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Module Present",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "at least one matching module is installed",
+                    "condition": "{{ vars.steps.List_Modules.data is defined and vars.steps.List_Modules.data is not none and vars.steps.List_Modules.data.count > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/a550e6be-30db-5032-9ccb-07c9358899ca",
+                    "step_name": "Summarize Present"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/18274081-818a-571e-b7df-542841b344f9",
+                    "step_name": "Summarize Missing"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "770",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "ae5feb9e-4583-5af1-8f86-9cc665450b43"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Present",
+              "description": null,
+              "arguments": {
+                "summary": "Present: {{ vars.steps.List_Modules.data.count }} installed module(s) match \"{{ vars.module_filter }}\". First matches: {{ vars.steps.List_Modules.data.modules[:5] | join(', ') }}.\n{% if vars.collection_name | length > 0 %}{% if vars.steps.Install_Collection.data is defined and vars.steps.Install_Collection.data is not none %}Collection {{ vars.collection_name }} installed before the check.{% else %}Collection {{ vars.collection_name }} was not installed (the install call failed); the module was already present.{% endif %}{% endif %}\nThe module is available for the run.\n"
+              },
+              "status": null,
+              "top": "900",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "a550e6be-30db-5032-9ccb-07c9358899ca"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Missing",
+              "description": null,
+              "arguments": {
+                "summary": "Missing: no installed module matches \"{{ vars.module_filter }}\"{% if vars.steps.List_Modules.data is defined and vars.steps.List_Modules.data is not none %} ({{ vars.steps.List_Modules.data.count }} matches){% else %} (the module listing did not return a result){% endif %}. The run was NOT started.\n{% if vars.collection_name | length > 0 %}{% if vars.steps.Install_Collection.data is defined and vars.steps.Install_Collection.data is not none %}The collection {{ vars.collection_name }} was installed but does not provide this module. Check the module name.{% else %}The install of {{ vars.collection_name }} failed (no Galaxy access or unknown collection). Install it on the connector host, then run again.{% endif %}{% else %}No collection was named. Name the collection that provides the module and run again.{% endif %}\n"
+              },
+              "status": null,
+              "top": "900",
+              "left": "880",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "18274081-818a-571e-b7df-542841b344f9"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "End",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1030",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "bdd7d8c2-b999-5bf5-adb0-d9b53a4c0c61"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> Prepare",
+              "targetStep": "/api/3/workflow_steps/b092c023-e254-54e4-a64c-c93ebf9699ab",
+              "sourceStep": "/api/3/workflow_steps/97a1e59e-94bf-5135-8ae9-1c7f135dc944",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "56e3ec22-267c-5242-ba28-cd72e08f4d9e"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Prepare -> Install Requested",
+              "targetStep": "/api/3/workflow_steps/401b1ef2-9bd2-5941-b39b-15e051886ced",
+              "sourceStep": "/api/3/workflow_steps/b092c023-e254-54e4-a64c-c93ebf9699ab",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "be690ca3-97ec-5d8b-8f22-1b3963e6cbc5"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Install Requested -> Install Collection",
+              "targetStep": "/api/3/workflow_steps/3a663bc3-8af9-56af-ac2c-f59957bca4f8",
+              "sourceStep": "/api/3/workflow_steps/401b1ef2-9bd2-5941-b39b-15e051886ced",
+              "label": "a collection was named",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "696c4d0a-bb4f-55af-b90b-868f7c47bd5a"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Install Requested -> List Modules",
+              "targetStep": "/api/3/workflow_steps/a7307cfd-50db-5d6c-97bf-0305a09bfb48",
+              "sourceStep": "/api/3/workflow_steps/401b1ef2-9bd2-5941-b39b-15e051886ced",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "38343dd7-d498-5a33-b5a7-c43493501f24"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Install Collection -> List Modules",
+              "targetStep": "/api/3/workflow_steps/a7307cfd-50db-5d6c-97bf-0305a09bfb48",
+              "sourceStep": "/api/3/workflow_steps/3a663bc3-8af9-56af-ac2c-f59957bca4f8",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e91c10d2-baef-5d17-b750-459d340b6d9d"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "List Modules -> Module Present",
+              "targetStep": "/api/3/workflow_steps/ae5feb9e-4583-5af1-8f86-9cc665450b43",
+              "sourceStep": "/api/3/workflow_steps/a7307cfd-50db-5d6c-97bf-0305a09bfb48",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "196e3da2-d67c-53e4-8afe-e27565eb8fa4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Module Present -> Summarize Present",
+              "targetStep": "/api/3/workflow_steps/a550e6be-30db-5032-9ccb-07c9358899ca",
+              "sourceStep": "/api/3/workflow_steps/ae5feb9e-4583-5af1-8f86-9cc665450b43",
+              "label": "at least one matching module is installed",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "477ee881-112a-5ade-a01b-cba28ac31ea1"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Module Present -> Summarize Missing",
+              "targetStep": "/api/3/workflow_steps/18274081-818a-571e-b7df-542841b344f9",
+              "sourceStep": "/api/3/workflow_steps/ae5feb9e-4583-5af1-8f86-9cc665450b43",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "7e6d1002-04f2-549a-9ee9-32a65212a91e"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Present -> End",
+              "targetStep": "/api/3/workflow_steps/bdd7d8c2-b999-5bf5-adb0-d9b53a4c0c61",
+              "sourceStep": "/api/3/workflow_steps/a550e6be-30db-5032-9ccb-07c9358899ca",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "c9aec737-555c-5bf7-89a0-560d152c6795"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Missing -> End",
+              "targetStep": "/api/3/workflow_steps/bdd7d8c2-b999-5bf5-adb0-d9b53a4c0c61",
+              "sourceStep": "/api/3/workflow_steps/18274081-818a-571e-b7df-542841b344f9",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "04a771a6-a7ee-50c9-8a29-67af1c3d02cf"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "a517964c-8433-5ffb-9f90-9fc862c1b0a9",
+          "owners": [],
+          "isPrivate": false
+        }
+      ]
+    }
+  ]
+}

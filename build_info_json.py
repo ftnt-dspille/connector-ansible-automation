@@ -216,7 +216,7 @@ for op in OPERATIONS:
 INFO = {
     "name": "ansible-automation",
     "label": "Ansible Automation",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": (
         "Executes Ansible playbooks, ad-hoc modules, and roles directly from FortiSOAR playbooks using "
         "ansible-runner, returning structured per-host and per-task results. Ansible is agentless, so this "

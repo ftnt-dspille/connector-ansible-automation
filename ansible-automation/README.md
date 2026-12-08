@@ -69,12 +69,22 @@ unwritable runtime root, missing playbook, git absent, timeout).
 
 ## Known constraints on a stock appliance
 
+- **SSH-reached hosts** need an `ssh` client on the FortiSOAR node. Without one, Ansible
+  reports those hosts as failed ("Unable to execute ssh command line"), not unreachable.
 - **git source** requires `git`, which is not installed by default — use
   `inline` or `path`, or install git.
 - **become / SSH password**: provision the configuration through the product UI
   so password-type fields are delivered to the connector.
 - After iterating on connector **code**, `systemctl restart uwsgi` to reload the
   module; a reinstall alone leaves workers on the previous bytecode.
+
+## Sample playbook collection
+
+`playbooks/playbooks.json` (built from `playbooks/playbooks.yaml`) installs as the collection
+"Sample - Ansible Automation - 1.0.1". It holds four use-case playbooks: a remediation with a
+check-mode preview gate, a fleet reachability check with an ad-hoc module, a long job that runs
+asynchronously with poll, artifacts and cancel, and a pre-run check that confirms a module is
+installed. Each playbook ends in a plain-language summary for the analyst.
 
 ## Build
 
