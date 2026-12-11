@@ -18,6 +18,7 @@ Usage:
     python tests/live/use_cases_e2e.py --fsr-alias <pyfsr registry alias> \
         [--config "Lab Ansible Automation"] [--only "Fleet: Ad-hoc Reachability and Module Check"]
 """
+
 import argparse
 import re
 import secrets
@@ -66,16 +67,23 @@ class Ctx:
     def __init__(self, a, fsr):
         self.a, self.fsr = a, fsr
         self.uuids = {}
-        self.created_files = []      # absolute paths the harness expects the playbooks to write
-        self.jobs = []               # run identifiers the harness started (stopped in cleanup if still alive)
+        self.created_files = []  # absolute paths the harness expects the playbooks to write
+        self.jobs = []  # run identifiers the harness started (stopped in cleanup if still alive)
 
     def op(self, opname, **params):
         return self.fsr.connectors.execute(CONNECTOR, opname, config=self.a.config, params=params).data
 
     def shell_ok(self, cmd):
         """True when a shell command succeeds on the local host (run through the connector)."""
-        r = self.op("run_module", module="ansible.builtin.shell", module_args=cmd,
-                    inventory=LOCAL_INV, hosts="all", wait=True, timeout=60)
+        r = self.op(
+            "run_module",
+            module="ansible.builtin.shell",
+            module_args=cmd,
+            inventory=LOCAL_INV,
+            hosts="all",
+            wait=True,
+            timeout=60,
+        )
         return r["failed"] == 0 and r["unreachable"] == 0 and r["ok"] >= 1
 
     def file_exists(self, path):
@@ -100,11 +108,16 @@ def run_ok_or_expected_error(r, steps, expected_error_step):
     """Accept 'finished'; accept 'finished with error' only when the failing step is the expected one."""
     if r.status == "finished":
         return
-    failed = [k for k, v in steps.items()
-              if "error" in str(v.get("status", "")).lower()
-              or (isinstance(v.get("result"), dict) and "Error message" in v["result"])]
-    check(r.status == "finished with error" and failed and all(f == expected_error_step for f in failed),
-          f"run {r.pk} ended {r.status}; failed steps {failed}")
+    failed = [
+        k
+        for k, v in steps.items()
+        if "error" in str(v.get("status", "")).lower()
+        or (isinstance(v.get("result"), dict) and "Error message" in v["result"])
+    ]
+    check(
+        r.status == "finished with error" and failed and all(f == expected_error_step for f in failed),
+        f"run {r.pk} ended {r.status}; failed steps {failed}",
+    )
 
 
 def rand():
@@ -114,6 +127,7 @@ def rand():
 # ---------------------------------------------------------------------------------------
 # Remediate: Preview-Gated File Change
 # ---------------------------------------------------------------------------------------
+
 
 def c_remediate_apply(c):
     name = f"{NAME_PREFIX}apply-{rand()}.txt"
@@ -134,7 +148,9 @@ def c_remediate_preview_only(c):
     path = FILE_PREFIX + name
     c.created_files.append(path)
     check(not c.file_exists(path), "target file already present before the run")
-    r, s = c.run("Remediate: Preview-Gated File Change", target_name=name, content="soar-e2e-preview", apply=False)
+    r, s = c.run(
+        "Remediate: Preview-Gated File Change", target_name=name, content="soar-e2e-preview", apply=False
+    )
     t = text_of(s)
     run_ok_or_expected_error(r, s, None)
     check("Preview only: nothing was changed" in t, f"preview-only summary: {t[:400]}")
@@ -143,9 +159,11 @@ def c_remediate_preview_only(c):
 
 
 def c_remediate_gate(c):
-    name = f"{NAME_PREFIX}gate-{rand()}/missing-dir.txt"   # parent directory does not exist: preview must fail
+    name = f"{NAME_PREFIX}gate-{rand()}/missing-dir.txt"  # parent directory does not exist: preview must fail
     path = FILE_PREFIX + name
-    r, s = c.run("Remediate: Preview-Gated File Change", target_name=name, content="soar-e2e-gate", apply=True)
+    r, s = c.run(
+        "Remediate: Preview-Gated File Change", target_name=name, content="soar-e2e-gate", apply=True
+    )
     t = text_of(s)
     run_ok_or_expected_error(r, s, None)
     check("Blocked:" in t and "nothing was applied" in t, f"gate summary: {t[:400]}")
@@ -157,33 +175,56 @@ def c_remediate_gate(c):
 # Fleet: Ad-hoc Reachability and Module Check
 # ---------------------------------------------------------------------------------------
 
+
 def c_fleet_attention(c):
-    direct = c.op("run_module", module="ansible.builtin.ping", hosts="all", inventory=FLEET_INV, wait=True,
-                  timeout=120)
+    direct = c.op(
+        "run_module", module="ansible.builtin.ping", hosts="all", inventory=FLEET_INV, wait=True, timeout=120
+    )
     check(direct["hosts"]["lab-local"]["ok"] >= 1, f"direct local run not ok: {direct['hosts']}")
-    check(direct["hosts"]["lab-unreach"]["unreachable"] + direct["hosts"]["lab-unreach"]["failures"] >= 1,
-          f"direct run shows the TEST-NET host as answering: {direct['hosts']}")
+    check(
+        direct["hosts"]["lab-unreach"]["unreachable"] + direct["hosts"]["lab-unreach"]["failures"] >= 1,
+        f"direct run shows the TEST-NET host as answering: {direct['hosts']}",
+    )
     r, s = c.run("Fleet: Ad-hoc Reachability and Module Check", host_pattern="", module="")
     t = text_of(s)
     run_ok_or_expected_error(r, s, None)
     m = re.search(r"ATTENTION: (\d+) unreachable and (\d+) failed", t)
     check(m, f"no attention line: {t[:400]}")
-    check(int(m.group(1)) == direct["unreachable"] and int(m.group(2)) == direct["failed"],
-          f"flow says {m.group(0)}, direct run says unreachable={direct['unreachable']} failed={direct['failed']}")
+    check(
+        int(m.group(1)) == direct["unreachable"] and int(m.group(2)) == direct["failed"],
+        f"flow says {m.group(0)}, direct run says "
+        f"unreachable={direct['unreachable']} failed={direct['failed']}",
+    )
     flagged = [ln for ln in t.splitlines() if ln.startswith(("Unreachable:", "Failed:"))]
     check(any("lab-unreach" in ln for ln in flagged), f"TEST-NET host not listed as flagged: {t[:400]}")
-    check(any(ln.startswith("Reachable and clean:") and "lab-local" in ln for ln in t.splitlines()),
-          f"local host not listed as reachable: {t[:400]}")
-    kind = "unreachable" if direct["hosts"]["lab-unreach"]["unreachable"] else "failed (no ssh client on the node)"
-    return f"flow matches direct run (unreachable={direct['unreachable']}, failed={direct['failed']}); " \
-           f"lab-unreach listed as {kind}; lab-local clean"
+    check(
+        any(ln.startswith("Reachable and clean:") and "lab-local" in ln for ln in t.splitlines()),
+        f"local host not listed as reachable: {t[:400]}",
+    )
+    kind = (
+        "unreachable"
+        if direct["hosts"]["lab-unreach"]["unreachable"]
+        else "failed (no ssh client on the node)"
+    )
+    return (
+        f"flow matches direct run (unreachable={direct['unreachable']}, failed={direct['failed']}); "
+        f"lab-unreach listed as {kind}; lab-local clean"
+    )
 
 
 def c_fleet_clean(c):
-    direct = c.op("run_module", module="ansible.builtin.ping", hosts="lab-local", inventory=FLEET_INV, wait=True,
-                  timeout=120)
-    check(direct["unreachable"] == 0 and direct["failed"] == 0 and direct["ok"] >= 1,
-          f"direct local run not clean: {direct}")
+    direct = c.op(
+        "run_module",
+        module="ansible.builtin.ping",
+        hosts="lab-local",
+        inventory=FLEET_INV,
+        wait=True,
+        timeout=120,
+    )
+    check(
+        direct["unreachable"] == 0 and direct["failed"] == 0 and direct["ok"] >= 1,
+        f"direct local run not clean: {direct}",
+    )
     r, s = c.run("Fleet: Ad-hoc Reachability and Module Check", host_pattern="lab-local", module="")
     t = text_of(s)
     run_ok_or_expected_error(r, s, None)
@@ -194,6 +235,7 @@ def c_fleet_clean(c):
 # ---------------------------------------------------------------------------------------
 # Long Job: Async Run With Poll and Cancel
 # ---------------------------------------------------------------------------------------
+
 
 def _ident(summary):
     m = re.search(r"job (\S+) (?:reached|did not finish)", summary)
@@ -208,15 +250,23 @@ def c_longjob_finish(c):
     ident = _ident(t)
     check(ident, f"no identifier in summary: {t[:300]}")
     st = c.op("get_run_status", ident=ident)
-    check(st["status"] == "successful" and st["is_terminal"] is True, f"box says {st.get('status')} for {ident}")
+    check(
+        st["status"] == "successful" and st["is_terminal"] is True, f"box says {st.get('status')} for {ident}"
+    )
     return f"job {ident} polled to successful; box agrees (status successful)"
 
 
 def _job_running(c, ident):
     """Count live ansible processes whose command line names this run's private data directory."""
-    r = c.op("run_module", module="ansible.builtin.shell",
-             module_args=f"ps -eo args | grep -c '[r]uns/{ident}/' || true",
-             inventory=LOCAL_INV, hosts="all", wait=True, timeout=60)
+    r = c.op(
+        "run_module",
+        module="ansible.builtin.shell",
+        module_args=f"ps -eo args | grep -c '[r]uns/{ident}/' || true",
+        inventory=LOCAL_INV,
+        hosts="all",
+        wait=True,
+        timeout=60,
+    )
     out = (r.get("stdout_tail") or "").strip().splitlines()
     return bool(out) and out[-1].strip().isdigit() and int(out[-1].strip()) > 0
 
@@ -236,22 +286,31 @@ def c_longjob_cancel(c):
     if claimed:
         check(not running, f"playbook says job {ident} was cancelled but it is still running on the node")
         return f"job {ident} cancelled and no longer running on the node"
-    check(not running, f"connector defect: cancel_run did not stop job {ident} (the playbook correctly reported "
-                       f"'Cancel NOT confirmed', but the job is still running on the node)")
-    return f"job {ident} not running; playbook reported Cancel NOT confirmed (connector did not confirm the stop)"
+    check(
+        not running,
+        f"connector defect: cancel_run did not stop job {ident} (the playbook correctly "
+        f"reported 'Cancel NOT confirmed', but the job is still running on the node)",
+    )
+    return (
+        f"job {ident} not running; playbook reported Cancel NOT confirmed "
+        "(connector did not confirm the stop)"
+    )
 
 
 # ---------------------------------------------------------------------------------------
 # Prepare: Confirm Module Before Run
 # ---------------------------------------------------------------------------------------
 
+
 def c_module_present(c):
     r, s = c.run("Prepare: Confirm Module Before Run", collection="", module_filter="ansible.builtin.copy")
     t = text_of(s)
     run_ok_or_expected_error(r, s, None)
     listed = c.op("list_modules", filter="ansible.builtin.copy")
-    check(listed["count"] > 0 and f"Present: {listed['count']} installed module(s)" in t,
-          f"flow vs box: box count {listed['count']}; summary {t[:300]}")
+    check(
+        listed["count"] > 0 and f"Present: {listed['count']} installed module(s)" in t,
+        f"flow vs box: box count {listed['count']}; summary {t[:300]}",
+    )
     return f"module present: flow reports {listed['count']} match(es), same as list_modules"
 
 
@@ -264,8 +323,11 @@ def c_module_missing(c):
 
 
 def c_module_install_fails(c):
-    r, s = c.run("Prepare: Confirm Module Before Run", collection="nosuchns.nosuchcol",
-                 module_filter="ansible.builtin.copy")
+    r, s = c.run(
+        "Prepare: Confirm Module Before Run",
+        collection="nosuchns.nosuchcol",
+        module_filter="ansible.builtin.copy",
+    )
     t = text_of(s)
     run_ok_or_expected_error(r, s, "Install Collection")
     check("the install call failed" in t and "Present:" in t, f"install-failure summary: {t[:400]}")
@@ -289,17 +351,30 @@ CASES = [
 def cleanup(c):
     for ident in c.jobs:
         try:
-            c.op("run_module", module="ansible.builtin.shell",
-                 module_args=f"pkill -f 'runs/{ident}/' || true", inventory=LOCAL_INV, hosts="all",
-                 wait=True, timeout=60)
+            c.op(
+                "run_module",
+                module="ansible.builtin.shell",
+                module_args=f"pkill -f 'runs/{ident}/' || true",
+                inventory=LOCAL_INV,
+                hosts="all",
+                wait=True,
+                timeout=60,
+            )
         except Exception as e:  # noqa: BLE001
             print(f"cleanup job {ident}: {type(e).__name__}: {str(e)[:150]}")
     for path in c.created_files:
         try:
             if not path.startswith(FILE_PREFIX + NAME_PREFIX):
                 continue
-            c.op("run_module", module="ansible.builtin.file", module_args=f"path={path} state=absent",
-                 inventory=LOCAL_INV, hosts="all", wait=True, timeout=60)
+            c.op(
+                "run_module",
+                module="ansible.builtin.file",
+                module_args=f"path={path} state=absent",
+                inventory=LOCAL_INV,
+                hosts="all",
+                wait=True,
+                timeout=60,
+            )
         except Exception as e:  # noqa: BLE001
             print(f"cleanup {path}: {type(e).__name__}: {str(e)[:150]}")
     # the gate case writes nothing, but remove any leftovers of the directory-style name
@@ -321,8 +396,10 @@ def main():
     cols = fsr.get("/api/3/workflow_collections", params={"name$like": f"{COLLECTION_PREFIX}%", "$limit": 10})
     newest = sorted(cols["hydra:member"], key=lambda x: x["name"])
     check(newest, "sample collection not installed")
-    wfs = fsr.get("/api/3/workflows", params={"collection": newest[-1]["@id"], "$limit": 100,
-                                              "$export": "false", "$fields": "name,uuid"})
+    wfs = fsr.get(
+        "/api/3/workflows",
+        params={"collection": newest[-1]["@id"], "$limit": 100, "$export": "false", "$fields": "name,uuid"},
+    )
     c.uuids = {w["name"]: w["uuid"] for w in wfs["hydra:member"]}
     print(f"collection {newest[-1]['name']}: {len(c.uuids)} playbooks", flush=True)
     only = {x.strip() for x in a.only.split(",")} if a.only else None
