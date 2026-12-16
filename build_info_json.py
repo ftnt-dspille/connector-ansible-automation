@@ -207,16 +207,122 @@ OPERATIONS = [
     },
 ]
 
+# Output schemas: template shapes of each operation's return object, taken from
+# real responses captured on a live FortiSOAR 8.0.1 appliance where every
+# operation was executed (see tests/LIVE_RESULTS.md). Leaf values are
+# placeholders; `result` stays open because its keys are the module's own.
+RUN_RESULT = {
+    "ident": "",
+    "status": "",
+    "rc": 0,
+    "ok": 0,
+    "changed": 0,
+    "failed": 0,
+    "unreachable": 0,
+    "skipped": 0,
+    "hosts": {
+        "<host>": {
+            "ok": 0,
+            "changed": 0,
+            "failures": 0,
+            "unreachable": 0,
+            "skipped": 0,
+            "rescued": 0,
+            "ignored": 0,
+        }
+    },
+    "tasks": [
+        {
+            "task": "",
+            "host": "",
+            "event": "",
+            "changed": False,
+            "failed": False,
+            "msg": "",
+            "stdout": "",
+            "result": {},
+        }
+    ],
+    "stdout_tail": "",
+    "artifacts_path": "",
+}
+
+RUN_STATUS = {
+    "ident": "",
+    "status": "",
+    "rc": 0,
+    "is_terminal": False,
+    "stdout_tail": "",
+}
+
+OUTPUT_SCHEMAS = {
+    "run_playbook": RUN_RESULT,
+    "run_module": RUN_RESULT,
+    "run_role": RUN_RESULT,
+    "get_run_status": RUN_STATUS,
+    "get_run_artifacts": {
+        **RUN_STATUS,
+        "events": [
+            {
+                "uuid": "",
+                "counter": 0,
+                "stdout": "",
+                "start_line": 0,
+                "end_line": 0,
+                "runner_ident": "",
+                "event": "",
+                "pid": 0,
+                "created": "",
+                "event_data": {},
+            }
+        ],
+        "fact_cache": {"<host>": {}},
+    },
+    "cancel_run": {
+        "ident": "",
+        "canceled": False,
+        "message": "",
+    },
+    "validate_playbook": {
+        "valid": False,
+        "rc": 0,
+        "stdout": "",
+        "stderr": "",
+    },
+    "list_collections": {
+        "collections_path": "",
+        "count": 0,
+        "collections": [
+            {
+                "name": "",
+                "version": "",
+            }
+        ],
+    },
+    "install_collection": {
+        "installed": "",
+        "collections_path": "",
+        "stdout": "",
+    },
+    "list_modules": {
+        "count": 0,
+        "modules": [""],
+    },
+}
+
 for op in OPERATIONS:
     op.setdefault("annotation", op["operation"])
     op["is_config_required"] = True
     op["visible"] = True
     op["enabled"] = True
+    schema = OUTPUT_SCHEMAS.get(op["operation"])
+    if schema is not None:
+        op["output_schema"] = schema
 
 INFO = {
     "name": "ansible-automation",
     "label": "Ansible Automation",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": (
         "Executes Ansible playbooks, ad-hoc modules, and roles directly from FortiSOAR playbooks using "
         "ansible-runner, returning structured per-host and per-task results. Ansible is agentless, so this "

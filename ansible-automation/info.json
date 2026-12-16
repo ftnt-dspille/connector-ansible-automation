@@ -1,7 +1,7 @@
 {
   "name": "ansible-automation",
   "label": "Ansible Automation",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Executes Ansible playbooks, ad-hoc modules, and roles directly from FortiSOAR playbooks using ansible-runner, returning structured per-host and per-task results. Ansible is agentless, so this connector drives remote hosts over SSH or WinRM without requiring a separate Ansible Automation Platform deployment.",
   "publisher": "Fortinet CSE",
   "cs_approved": false,
@@ -371,7 +371,42 @@
       "annotation": "run_playbook",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "ident": "",
+        "status": "",
+        "rc": 0,
+        "ok": 0,
+        "changed": 0,
+        "failed": 0,
+        "unreachable": 0,
+        "skipped": 0,
+        "hosts": {
+          "<host>": {
+            "ok": 0,
+            "changed": 0,
+            "failures": 0,
+            "unreachable": 0,
+            "skipped": 0,
+            "rescued": 0,
+            "ignored": 0
+          }
+        },
+        "tasks": [
+          {
+            "task": "",
+            "host": "",
+            "event": "",
+            "changed": false,
+            "failed": false,
+            "msg": "",
+            "stdout": "",
+            "result": {}
+          }
+        ],
+        "stdout_tail": "",
+        "artifacts_path": ""
+      }
     },
     {
       "operation": "run_module",
@@ -541,7 +576,42 @@
       "annotation": "run_module",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "ident": "",
+        "status": "",
+        "rc": 0,
+        "ok": 0,
+        "changed": 0,
+        "failed": 0,
+        "unreachable": 0,
+        "skipped": 0,
+        "hosts": {
+          "<host>": {
+            "ok": 0,
+            "changed": 0,
+            "failures": 0,
+            "unreachable": 0,
+            "skipped": 0,
+            "rescued": 0,
+            "ignored": 0
+          }
+        },
+        "tasks": [
+          {
+            "task": "",
+            "host": "",
+            "event": "",
+            "changed": false,
+            "failed": false,
+            "msg": "",
+            "stdout": "",
+            "result": {}
+          }
+        ],
+        "stdout_tail": "",
+        "artifacts_path": ""
+      }
     },
     {
       "operation": "run_role",
@@ -709,7 +779,42 @@
       "annotation": "run_role",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "ident": "",
+        "status": "",
+        "rc": 0,
+        "ok": 0,
+        "changed": 0,
+        "failed": 0,
+        "unreachable": 0,
+        "skipped": 0,
+        "hosts": {
+          "<host>": {
+            "ok": 0,
+            "changed": 0,
+            "failures": 0,
+            "unreachable": 0,
+            "skipped": 0,
+            "rescued": 0,
+            "ignored": 0
+          }
+        },
+        "tasks": [
+          {
+            "task": "",
+            "host": "",
+            "event": "",
+            "changed": false,
+            "failed": false,
+            "msg": "",
+            "stdout": "",
+            "result": {}
+          }
+        ],
+        "stdout_tail": "",
+        "artifacts_path": ""
+      }
     },
     {
       "operation": "get_run_status",
@@ -731,7 +836,14 @@
       "annotation": "get_run_status",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "ident": "",
+        "status": "",
+        "rc": 0,
+        "is_terminal": false,
+        "stdout_tail": ""
+      }
     },
     {
       "operation": "get_run_artifacts",
@@ -753,7 +865,31 @@
       "annotation": "get_run_artifacts",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "ident": "",
+        "status": "",
+        "rc": 0,
+        "is_terminal": false,
+        "stdout_tail": "",
+        "events": [
+          {
+            "uuid": "",
+            "counter": 0,
+            "stdout": "",
+            "start_line": 0,
+            "end_line": 0,
+            "runner_ident": "",
+            "event": "",
+            "pid": 0,
+            "created": "",
+            "event_data": {}
+          }
+        ],
+        "fact_cache": {
+          "<host>": {}
+        }
+      }
     },
     {
       "operation": "cancel_run",
@@ -775,7 +911,12 @@
       "annotation": "cancel_run",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "ident": "",
+        "canceled": false,
+        "message": ""
+      }
     },
     {
       "operation": "validate_playbook",
@@ -843,7 +984,13 @@
       "annotation": "validate_playbook",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "valid": false,
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
     },
     {
       "operation": "list_collections",
@@ -854,7 +1001,17 @@
       "annotation": "list_collections",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "collections_path": "",
+        "count": 0,
+        "collections": [
+          {
+            "name": "",
+            "version": ""
+          }
+        ]
+      }
     },
     {
       "operation": "install_collection",
@@ -888,7 +1045,12 @@
       "annotation": "install_collection",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "installed": "",
+        "collections_path": "",
+        "stdout": ""
+      }
     },
     {
       "operation": "list_modules",
@@ -911,7 +1073,13 @@
       "annotation": "list_modules",
       "is_config_required": true,
       "visible": true,
-      "enabled": true
+      "enabled": true,
+      "output_schema": {
+        "count": 0,
+        "modules": [
+          ""
+        ]
+      }
     }
   ]
 }
