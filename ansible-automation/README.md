@@ -8,7 +8,9 @@ Automation Platform deployment.
 
 Verified end-to-end on a live FortiSOAR 8.0.0 appliance — including a real
 FortiGate driven via `fortinet.fortios` — see
-[`../tests/LIVE_RESULTS.md`](../tests/LIVE_RESULTS.md).
+[`../tests/LIVE_RESULTS.md`](../tests/LIVE_RESULTS.md). The 1.0.2 package was
+live-verified on a FortiSOAR 8.0.1 box: all seven sample playbooks imported and
+ran to completion there (recorded in the item's `tested` entry).
 
 ## Why a connector
 
@@ -81,10 +83,13 @@ unwritable runtime root, missing playbook, git absent, timeout).
 ## Sample playbook collection
 
 `playbooks/playbooks.json` (built from `playbooks/playbooks.yaml`) installs as the collection
-"Sample - Ansible Automation - 1.0.1". It holds four use-case playbooks: a remediation with a
+"Sample - Ansible Automation - 1.0.2". It holds seven use-case playbooks: a remediation with a
 check-mode preview gate, a fleet reachability check with an ad-hoc module, a long job that runs
-asynchronously with poll, artifacts and cancel, and a pre-run check that confirms a module is
-installed. Each playbook ends in a plain-language summary for the analyst.
+asynchronously with poll, artifacts and cancel, a pre-run check that confirms a module is
+installed, a read-only file-IOC hunt that reports which hosts carry the indicator and which
+hosts never answered, a host triage snapshot (facts, uptime, logins) posted to the alert as
+evidence, and a kernel patch-level verification against the expected patched version. Each
+playbook ends in a plain-language summary for the analyst.
 
 ## Build
 

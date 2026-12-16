@@ -7,13 +7,16 @@
 # that an analyst can act on. Inline Ansible text is sent to the connector as-is, so it
 # contains no Ansible Jinja: FortiSOAR renders the values from the playbook variables first.
 
-collection: Sample - Ansible Automation - 1.0.1
+collection: Sample - Ansible Automation - 1.0.2
 description: >-
   Use-case playbooks for the Ansible Automation connector. They remediate a file behind a
   preview gate (validate, check-mode preview, decision, real run), check a fleet with an ad-hoc
   module and report unreachable hosts, run a long job without holding the workflow (async run,
-  poll until terminal, collect artifacts, cancel if it never finishes), and confirm a module is
-  present before a run. The demo targets are files under /var/tmp and the local host only.
+  poll until terminal, collect artifacts, cancel if it never finishes), confirm a module is
+  present before a run, hunt a file indicator of compromise across the fleet and report which
+  hosts carry it, snapshot a host's triage facts onto the alert as evidence, and verify the
+  fleet's running kernel against the patched version. The demo targets are files under /var/tmp
+  and the local host only.
 visible: true
 
 playbooks:
@@ -507,6 +510,380 @@ playbooks:
           summary: |
             Missing: no installed module matches "{{ vars.module_filter }}"{% if vars.steps.List_Modules.data is defined and vars.steps.List_Modules.data is not none %} ({{ vars.steps.List_Modules.data.count }} matches){% else %} (the module listing did not return a result){% endif %}. The run was NOT started.
             {% if vars.collection_name | length > 0 %}{% if vars.steps.Install_Collection.data is defined and vars.steps.Install_Collection.data is not none %}The collection {{ vars.collection_name }} was installed but does not provide this module. Check the module name.{% else %}The install of {{ vars.collection_name }} failed (no Galaxy access or unknown collection). Install it on the connector host, then run again.{% endif %}{% else %}No collection was named. Name the collection that provides the module and run again.{% endif %}
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Hunt for a file IOC across the fleet
+  # ---------------------------------------------------------------------------
+
+  - name: "Hunt: File IOC Sweep"
+    description: "Problem: a file indicator of compromise (a dropped loader, a staged archive) has to be found on every host before anything can be contained. This playbook sweeps a directory tree for a file-name pattern with a read-only Ansible find, then splits the fleet into hosts carrying the indicator (with their match counts and paths), hosts that came back clean, and hosts that never answered. It finds files only: nothing is read beyond the listing and nothing is changed."
+    tag: "#Ansible Automation"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Hunt: File IOC Sweep"
+        requires_record: false
+        inputVariables:
+          - {name: ioc_pattern, label: "File name pattern to hunt for, e.g. *invoice*.iso (blank = the demo pattern)", formType: text}
+          - {name: scan_path, label: "Directory to sweep (default /var/tmp)", formType: text}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          ioc_pattern: "{{ vars.input.params.ioc_pattern | default('soar-uc-*', true) | trim }}"
+          scan_path: "{{ vars.input.params.scan_path | default('/var/tmp', true) | trim }}"
+        next: Sweep Run
+
+      - name: Sweep Run
+        type: connector
+        connector: ansible-automation
+        operation: run_playbook
+        params:
+          source_type: inline
+          playbook: |
+            - name: Hunt for the IOC file
+              hosts: all
+              gather_facts: false
+              tasks:
+                - name: Search for the IOC
+                  ansible.builtin.find:
+                    paths: "{{ vars.scan_path }}"
+                    patterns: "{{ vars.ioc_pattern }}"
+                    recurse: true
+                    hidden: true
+                    file_type: file
+          inventory: |
+            all:
+              children:
+                lab:
+                  hosts:
+                    lab-local:
+                      ansible_connection: local
+                    lab-unreach:
+                      ansible_host: 192.0.2.10
+                      ansible_connection: ssh
+                      ansible_user: nobody
+                      ansible_timeout: 5
+                      ansible_ssh_common_args: "-o BatchMode=yes -o ConnectTimeout=5"
+          wait: true
+          timeout: 120
+        ignore_errors: true
+        next: Sweep Answered
+
+      - name: Sweep Answered
+        type: decision
+        conditions:
+          - display: the sweep returned per-host results
+            when: "{{ vars.steps.Sweep_Run.data is defined and vars.steps.Sweep_Run.data is not none }}"
+            next: Any Hits
+        default: Report No Result
+
+      - name: Any Hits
+        type: decision
+        conditions:
+          - display: at least one host carries the indicator
+            when: "{{ vars.steps.Sweep_Run.data.tasks | selectattr('task', 'equalto', 'Search for the IOC') | selectattr('result', 'defined') | selectattr('result.matched', 'defined') | selectattr('result.matched', 'gt', 0) | list | length > 0 }}"
+            next: Summarize Hits
+        default: Sweep Complete
+
+      - name: Sweep Complete
+        type: decision
+        conditions:
+          - display: every host answered the sweep
+            when: "{{ vars.steps.Sweep_Run.data.unreachable == 0 and vars.steps.Sweep_Run.data.failed == 0 }}"
+            next: Summarize All Clean
+        default: Summarize Incomplete
+
+      - name: Summarize Hits
+        type: set_variable
+        vars:
+          summary: |
+            FOUND: the pattern {{ vars.ioc_pattern }} under {{ vars.scan_path }} matched on at least one host. Collect the matched files as evidence and contain those hosts before remediating.
+            Carrying the indicator:
+            {% for t in vars.steps.Sweep_Run.data.tasks if t.task == 'Search for the IOC' and t.result is defined and t.result.matched is defined and t.result.matched > 0 %}
+            - {{ t.host }}: {{ t.result.matched }} file(s){% for f in t.result.files %} {{ f.path }}{% endfor %}
+            {% endfor %}
+            {% if vars.steps.Sweep_Run.data.unreachable > 0 %}Did not answer (the sweep is incomplete for these):
+            {% for h in vars.steps.Sweep_Run.data.hosts if vars.steps.Sweep_Run.data.hosts[h].unreachable > 0 %}
+            - {{ h }}
+            {% endfor %}{% endif %}
+            Clean: {% for t in vars.steps.Sweep_Run.data.tasks if t.task == 'Search for the IOC' and t.result is defined and t.result.matched is defined and t.result.matched == 0 %}{{ t.host }} {% endfor %}
+        next: End
+
+      - name: Summarize All Clean
+        type: set_variable
+        vars:
+          summary: |
+            Clean: no file matching {{ vars.ioc_pattern }} under {{ vars.scan_path }} on any host, and every host answered ({{ vars.steps.Sweep_Run.data.ok }} task(s) ok, 0 unreachable).
+            Swept: {% for t in vars.steps.Sweep_Run.data.tasks if t.task == 'Search for the IOC' and t.result is defined %}{{ t.host }} {% endfor %}
+        next: End
+
+      - name: Summarize Incomplete
+        type: set_variable
+        vars:
+          summary: |
+            INCOMPLETE: no match was found, but the sweep could not see the whole fleet, so a clean answer is not proven.
+            {% for h in vars.steps.Sweep_Run.data.hosts if vars.steps.Sweep_Run.data.hosts[h].unreachable > 0 %}
+            Did not answer: {{ h }}
+            {% endfor %}
+            {% if vars.steps.Sweep_Run.data.failed > 0 %}Failed task(s): {{ vars.steps.Sweep_Run.data.failed }}. Check the run's stdout_tail for the cause.{% endif %}
+            Restore access to those hosts and run the sweep again before standing down.
+        next: End
+
+      - name: Report No Result
+        type: set_variable
+        vars:
+          summary: "The sweep did not return a result: the run call failed before any host answered. Check the connector health check and the Ansible runtime, then run again."
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Collect host evidence onto the alert
+  # ---------------------------------------------------------------------------
+
+  - name: "Evidence: Host Triage Snapshot to the Alert"
+    description: "Problem: before containing a host the analyst wants the host's own story - identity, kernel, uptime, who is logged in - attached to the alert, not buried in a run log. This playbook runs a small read-only Ansible snapshot on the FortiSOAR node itself, writes the collected lines onto the alert as a comment, and says plainly what was and was not collected. It changes nothing on the host. Run it from an alert's Execute menu."
+    tag: "#Ansible Automation"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Evidence: Host Triage Snapshot"
+        inputVariables:
+          - {name: note, label: "Analyst note to head the snapshot (optional)", formType: text}
+        next: Snapshot Run
+
+      - name: Snapshot Run
+        type: connector
+        connector: ansible-automation
+        operation: run_playbook
+        params:
+          source_type: inline
+          playbook: |
+            - name: Host triage snapshot
+              hosts: localhost
+              gather_facts: false
+              tasks:
+                - name: Collect host facts
+                  ansible.builtin.setup:
+                    filter:
+                      - ansible_hostname
+                      - ansible_kernel
+                      - ansible_distribution
+                      - ansible_distribution_version
+                      - ansible_architecture
+                - name: Collect uptime
+                  ansible.builtin.command:
+                    argv:
+                      - uptime
+                      - -p
+                - name: Collect logged-in users
+                  ansible.builtin.command:
+                    argv:
+                      - who
+          wait: true
+          timeout: 120
+        ignore_errors: true
+        next: Snapshot Answered
+
+      - name: Snapshot Answered
+        type: decision
+        conditions:
+          - display: the snapshot returned per-task results
+            when: "{{ vars.steps.Snapshot_Run.data is defined and vars.steps.Snapshot_Run.data is not none }}"
+            next: Snapshot Clean
+        default: Report No Result
+
+      - name: Snapshot Clean
+        type: decision
+        conditions:
+          - display: every snapshot task succeeded
+            when: "{{ vars.steps.Snapshot_Run.data.failed == 0 and vars.steps.Snapshot_Run.data.unreachable == 0 }}"
+            next: Build Summary
+        default: Build Partial Summary
+
+      - name: Build Summary
+        type: set_variable
+        vars:
+          summary: |
+            Host triage snapshot (all {{ vars.steps.Snapshot_Run.data.ok }} task(s) succeeded){% if vars.input.params.note is defined and vars.input.params.note | trim | length > 0 %} - {{ vars.input.params.note | trim }}{% endif %}:
+            {% for t in vars.steps.Snapshot_Run.data.tasks if t.task == 'Collect host facts' and t.result is defined and t.result.ansible_facts is defined %}
+            - Host: {{ t.result.ansible_facts.ansible_hostname }} ({{ t.result.ansible_facts.ansible_architecture }}), {{ t.result.ansible_facts.ansible_distribution }} {{ t.result.ansible_facts.ansible_distribution_version }}, kernel {{ t.result.ansible_facts.ansible_kernel }}
+            {% endfor %}
+            {% for t in vars.steps.Snapshot_Run.data.tasks if t.task == 'Collect uptime' and t.result is defined and t.stdout is defined %}
+            - Uptime: {{ t.stdout | trim }}
+            {% endfor %}
+            {% for t in vars.steps.Snapshot_Run.data.tasks if t.task == 'Collect logged-in users' and t.result is defined and t.stdout is defined %}
+            - Logged in: {{ t.stdout | trim }}
+            {% endfor %}
+        next: Post Snapshot
+
+      - name: Build Partial Summary
+        type: set_variable
+        vars:
+          summary: |
+            Host triage snapshot (PARTIAL: {{ vars.steps.Snapshot_Run.data.failed }} task(s) failed){% if vars.input.params.note is defined and vars.input.params.note | trim | length > 0 %} - {{ vars.input.params.note | trim }}{% endif %}:
+            {% for t in vars.steps.Snapshot_Run.data.tasks if t.task == 'Collect host facts' and t.result is defined and t.result.ansible_facts is defined %}
+            - Host: {{ t.result.ansible_facts.ansible_hostname }} ({{ t.result.ansible_facts.ansible_architecture }}), {{ t.result.ansible_facts.ansible_distribution }} {{ t.result.ansible_facts.ansible_distribution_version }}, kernel {{ t.result.ansible_facts.ansible_kernel }}
+            {% endfor %}
+            {% for t in vars.steps.Snapshot_Run.data.tasks if t.task == 'Collect uptime' and t.result is defined and t.stdout is defined %}
+            - Uptime: {{ t.stdout | trim }}
+            {% endfor %}
+            {% for t in vars.steps.Snapshot_Run.data.tasks if t.task == 'Collect logged-in users' and t.result is defined and t.stdout is defined %}
+            - Logged in: {{ t.stdout | trim }}
+            {% endfor %}
+            Failed:
+            {% for t in vars.steps.Snapshot_Run.data.tasks if t.failed %}
+            - {{ t.task }} on {{ t.host }}: {{ t.msg }}
+            {% endfor %}
+            The snapshot is incomplete; re-run it or collect the missing items by hand before acting.
+        next: Post Snapshot
+
+      - name: Post Snapshot
+        type: set_variable
+        vars:
+          posted: "snapshot comment posted on the alert"
+        message:
+          content: "{{ vars.summary }}"
+          record: "{{ vars.input.records[0]['@id'] }}"
+        next: End
+
+      - name: Report No Result
+        type: set_variable
+        vars:
+          summary: "The snapshot did not return a result: the run call failed before any task answered. Check the connector health check and the Ansible runtime, then run again."
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Verify the fleet's kernel patch level
+  # ---------------------------------------------------------------------------
+
+  - name: "Verify: Kernel Patch Level Across the Fleet"
+    description: "Problem: after a kernel advisory the analyst must know which hosts still run the outdated kernel before the patch window closes. This playbook asks every host for its running kernel with an ad-hoc Ansible setup call, compares each kernel with the expected patched version, and splits the fleet into compliant, outdated and unreachable hosts. It reads only: nothing is patched or rebooted."
+    tag: "#Ansible Automation"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Verify: Kernel Patch Level"
+        requires_record: false
+        inputVariables:
+          - {name: expected_kernel, label: "Kernel version that counts as patched, e.g. 5.4.0-204.236", formType: text}
+          - {name: host_pattern, label: "Host pattern (blank = all)", formType: text}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          expected_kernel: "{{ vars.input.params.expected_kernel | trim }}"
+          host_pattern: "{{ vars.input.params.host_pattern | default('all', true) | trim }}"
+        next: Kernel Run
+
+      - name: Kernel Run
+        type: connector
+        connector: ansible-automation
+        operation: run_module
+        params:
+          module: ansible.builtin.setup
+          module_args: "filter=ansible_kernel"
+          hosts: "{{ vars.host_pattern }}"
+          inventory: |
+            all:
+              children:
+                lab:
+                  hosts:
+                    lab-local:
+                      ansible_connection: local
+                    lab-unreach:
+                      ansible_host: 192.0.2.10
+                      ansible_connection: ssh
+                      ansible_user: nobody
+                      ansible_timeout: 5
+                      ansible_ssh_common_args: "-o BatchMode=yes -o ConnectTimeout=5"
+          wait: true
+          timeout: 120
+        ignore_errors: true
+        next: Kernel Answered
+
+      - name: Kernel Answered
+        type: decision
+        conditions:
+          - display: the check returned per-host results
+            when: "{{ vars.steps.Kernel_Run.data is defined and vars.steps.Kernel_Run.data is not none }}"
+            next: Tally Compliance
+        default: Report No Result
+
+      - name: Tally Compliance
+        type: set_variable
+        vars:
+          reporting: "{{ vars.steps.Kernel_Run.data.tasks | selectattr('result', 'defined') | selectattr('result.ansible_facts', 'defined') | selectattr('result.ansible_facts.ansible_kernel', 'defined') | list | length }}"
+          patched: "{{ vars.steps.Kernel_Run.data.tasks | selectattr('result', 'defined') | selectattr('result.ansible_facts', 'defined') | selectattr('result.ansible_facts.ansible_kernel', 'defined') | selectattr('result.ansible_facts.ansible_kernel', 'equalto', vars.expected_kernel) | list | length }}"
+        next: Any Reporting
+
+      - name: Any Reporting
+        type: decision
+        conditions:
+          - display: at least one host reported its kernel
+            when: "{{ vars.reporting | int > 0 }}"
+            next: All Patched
+        default: Summarize No Kernels
+
+      - name: All Patched
+        type: decision
+        conditions:
+          - display: every reporting host runs the expected kernel
+            when: "{{ vars.patched | int == vars.reporting | int }}"
+            next: Summarize All Patched
+        default: Summarize Outdated
+
+      - name: Summarize All Patched
+        type: set_variable
+        vars:
+          summary: |
+            All patched: every host that answered runs kernel {{ vars.expected_kernel }} ({{ vars.patched | int }} of {{ vars.reporting | int }} reporting host(s)).
+            {% for h in vars.steps.Kernel_Run.data.hosts if vars.steps.Kernel_Run.data.hosts[h].unreachable > 0 %}Did not answer: {{ h }} - the check is incomplete for it.{% endfor %}
+        next: End
+
+      - name: Summarize Outdated
+        type: set_variable
+        vars:
+          summary: |
+            OUTDATED: {{ vars.reporting | int - vars.patched | int }} of {{ vars.reporting | int }} reporting host(s) do not run kernel {{ vars.expected_kernel }}. Patch these first:
+            {% for t in vars.steps.Kernel_Run.data.tasks if t.result is defined and t.result.ansible_facts is defined and t.result.ansible_facts.ansible_kernel is defined and t.result.ansible_facts.ansible_kernel != vars.expected_kernel %}
+            - {{ t.host }}: running {{ t.result.ansible_facts.ansible_kernel }}
+            {% endfor %}
+            Compliant: {% for t in vars.steps.Kernel_Run.data.tasks if t.result is defined and t.result.ansible_facts is defined and t.result.ansible_facts.ansible_kernel is defined and t.result.ansible_facts.ansible_kernel == vars.expected_kernel %}{{ t.host }} {% endfor %}
+            {% for h in vars.steps.Kernel_Run.data.hosts if vars.steps.Kernel_Run.data.hosts[h].unreachable > 0 %}
+            Did not answer: {{ h }} - the check is incomplete for it.
+            {% endfor %}
+        next: End
+
+      - name: Summarize No Kernels
+        type: set_variable
+        vars:
+          summary: |
+            No kernel reported: the check ran but no host returned a kernel fact ({{ vars.steps.Kernel_Run.data.failed }} failed, {{ vars.steps.Kernel_Run.data.unreachable }} unreachable).
+            {% for t in vars.steps.Kernel_Run.data.tasks if t.failed %}
+            - {{ t.task }} on {{ t.host }}: {{ t.msg }}
+            {% endfor %}
+            Check the host pattern and the inventory, then run again.
+        next: End
+
+      - name: Report No Result
+        type: set_variable
+        vars:
+          summary: "The kernel check did not return a result: the run call failed before any host answered. Check the connector health check and the Ansible runtime, then run again."
         next: End
 
       - name: End
